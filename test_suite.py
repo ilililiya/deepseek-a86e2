@@ -179,6 +179,26 @@ def test_http_delivery():
         server.shutdown()
         server.server_close()
 
+@test("Liquid Glass Icon Assets Verification")
+def test_icons():
+    from PIL import Image
+    expected_icons = {
+        "assets/icons/apple-touch-icon.png": (180, 180),
+        "assets/icons/icon-192.png": (192, 192),
+        "assets/icons/icon-512.png": (512, 512),
+        "assets/icons/favicon.png": (64, 64)
+    }
+    for path, expected_size in expected_icons.items():
+        assert os.path.exists(path), f"Missing icon at {path}"
+        with Image.open(path) as img:
+            assert img.size == expected_size, f"Icon {path} size is {img.size}, expected {expected_size}"
+            assert img.format == "PNG", f"Icon {path} format is {img.format}, expected PNG"
+
+    with open("manifest.json", "r", encoding="utf-8") as f:
+        mf = json.load(f)
+    assert mf.get("background_color") == "#000000", "manifest.json background_color is not #000000"
+    assert mf.get("theme_color") == "#000000", "manifest.json theme_color is not #000000"
+
 def main():
     print("=" * 60)
     print("Running DeepSeek Archive iOS 27 System Test Suite")
@@ -188,6 +208,7 @@ def main():
     test_css()
     test_js()
     test_data()
+    test_icons()
     test_http_delivery()
 
     print("=" * 60)
