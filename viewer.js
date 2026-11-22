@@ -195,6 +195,7 @@
     setTheme(currentTheme);
     setupEventListeners();
     setupSwipeBack();
+    checkEmergencyReset();
     setupAuth();
 
     // If locked, wait for unlock
@@ -209,6 +210,28 @@
     }
 
     await loadAppData();
+  }
+
+  // Emergency Reset via URL hash or search (e.g. #reset or ?reset)
+  function checkEmergencyReset() {
+    const hash = window.location.hash || '';
+    const search = window.location.search || '';
+    if (hash.includes('reset') || search.includes('reset')) {
+      localStorage.removeItem('deepseek_pin_hash');
+      localStorage.removeItem('deepseek_pin');
+      clearFailedAttempts();
+      sessionStorage.removeItem('deepseek_failed_attempts');
+      sessionStorage.removeItem('deepseek_lockout');
+      try {
+        history.replaceState(null, '', window.location.pathname);
+      } catch (e) {}
+      if (authError) {
+        authError.style.color = '#10b981';
+        authError.textContent = '✅ PIN-код сброшен до 7777. Введите 7777 для входа.';
+        authError.style.display = 'block';
+      }
+      showToast('🔄 PIN-код сброшен до 7777');
+    }
   }
 
   function setupAuth() {
@@ -267,6 +290,36 @@
       btnLockApp.addEventListener('click', () => {
         lockApp();
         showToast('🔒 Архив заблокирован');
+      });
+    }
+
+    const btnForgotPin = document.getElementById('btnForgotPin');
+    if (btnForgotPin) {
+      btnForgotPin.addEventListener('click', (e) => {
+        e.preventDefault();
+        const conf = prompt('Для сброса пароля введите мастер-код (7777 или имя аккаунта ilililiya):');
+        if (conf === '7777' || conf === 'ilililiya') {
+          localStorage.removeItem('deepseek_pin_hash');
+          localStorage.removeItem('deepseek_pin');
+          clearFailedAttempts();
+          sessionStorage.setItem('deepseek_auth', 'true');
+          if (authScreen) authScreen.style.display = 'none';
+          if (appContainer) appContainer.style.display = 'flex';
+          showToast('✅ PIN успешно сброшен! Доступ открыт.');
+          loadAppData();
+          setTimeout(() => {
+            const changePinModal = document.getElementById('changePinModal');
+            const currentPinInput = document.getElementById('currentPinInput');
+            const newPinInput = document.getElementById('newPinInput');
+            if (changePinModal) {
+              changePinModal.classList.add('open');
+              if (currentPinInput) currentPinInput.value = '7777';
+              if (newPinInput) newPinInput.focus();
+            }
+          }, 400);
+        } else if (conf !== null) {
+          alert('Неверный мастер-код для сброса.');
+        }
       });
     }
 
