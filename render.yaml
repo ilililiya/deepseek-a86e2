@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: deepseek-archive
+    runtime: python
+    plan: free
+    buildCommand: ""
+    startCommand: python3 serve.py
+    envVars:
+      - key: PYTHONUNBUFFERED
+        value: "true"

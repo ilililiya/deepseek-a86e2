@@ -1,0 +1,1 @@
+../../2025/06-Июнь/2025-06-30_Iberotel Redsina vs Pickalbatros Palace Resort.md

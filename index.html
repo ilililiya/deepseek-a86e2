@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Архив диалогов DeepSeek</title>
+  <link rel="stylesheet" href="assets/vendor/katex.min.css">
+  <link rel="stylesheet" href="assets/vendor/highlight-dark.min.css">
+  <link rel="stylesheet" href="viewer.css">
+</head>
+<body data-theme="dark">
+
+  <!-- PIN Code Lock Screen for Web Protection -->
+  <div class="auth-overlay" id="authScreen">
+    <div class="auth-card">
+      <div class="auth-logo">🐋</div>
+      <h2>Личный архив DeepSeek</h2>
+      <p>Введите PIN-код для доступа к архиву переписок</p>
+      <form id="authForm" onsubmit="return false;">
+        <div class="pin-input-wrapper">
+          <input type="password" id="pinInput" class="pin-input" placeholder="••••" maxlength="16" autocomplete="current-password" autofocus>
+        </div>
+        <div id="authError" class="auth-error" style="display: none;">Неверный PIN-код</div>
+        <button type="submit" id="btnAuthSubmit" class="btn-auth-submit">Войти в архив</button>
+      </form>
+      <div class="auth-hint">💡 По умолчанию PIN-код: <b>7777</b> (можно сменить внутри)</div>
+    </div>
+  </div>
+
+  <div class="app-container">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="logo-area">
+          <div class="logo-icon">🐋</div>
+          <div class="logo-text">
+            <h1>DeepSeek Архив</h1>
+            <span>1 006 сохраненных диалогов</span>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button class="btn-icon" id="btnPhoneModal" title="Как открыть с iPhone или других устройств">
+            <span>📱</span>
+          </button>
+          <button class="btn-icon" id="themeToggle" title="Переключить тему (Светлая / Темная)">
+            <span class="theme-icon">☀️</span>
+          </button>
+          <button class="btn-icon" id="btnLockApp" title="Заблокировать доступ (выйти)">
+            <span>🔒</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- View Switcher -->
+      <div class="view-tabs">
+        <button class="tab-btn active" id="tabChats">
+          <span>💬</span> <span>Диалоги</span>
+        </button>
+        <button class="tab-btn" id="tabDashboard">
+          <span>📊</span> <span>Аналитика</span>
+        </button>
+      </div>
+
+      <!-- Search Box with Scope Control -->
+      <div class="search-container">
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input type="text" id="searchInput" class="search-input" placeholder="Поиск... (Cmd+K)" autocomplete="off">
+          <button id="searchClear" class="search-clear">✕</button>
+        </div>
+        <!-- Scope Switcher -->
+        <div class="search-scope-toggle">
+          <button class="scope-btn active" data-scope="title" title="Искать только в названиях диалогов">🏷 В названиях</button>
+          <button class="scope-btn" data-scope="messages" title="Искать в текстах сообщений (без мыслей DeepThink)">💬 В сообщениях</button>
+          <button class="scope-btn" data-scope="all" title="Искать и в названиях, и в сообщениях">🌐 Везде</button>
+        </div>
+      </div>
+
+      <!-- Filter Pills -->
+      <div class="filter-pills">
+        <button class="pill-btn active" data-filter="all">Все</button>
+        <button class="pill-btn" data-filter="pinned">📌 Закрепленные</button>
+        <button class="pill-btn" data-filter="cat-school">📚 Школа (401)</button>
+        <button class="pill-btn" data-filter="cat-bots">🤖 Боты (48)</button>
+        <button class="pill-btn" data-filter="cat-tech">⚙️ Техника и VPN (174)</button>
+        <button class="pill-btn" data-filter="cat-style">👕 Стиль (70)</button>
+        <button class="pill-btn" data-filter="cat-law">⚖️ Законы (148)</button>
+        <button class="pill-btn" data-filter="files">📎 С файлами</button>
+        <button class="pill-btn" data-filter="thinking">💭 DeepThink</button>
+        <button class="pill-btn" data-filter="search">🔍 Веб-поиск</button>
+      </div>
+
+      <!-- Chat List (Grouped by Month) -->
+      <div class="chat-list" id="chatList">
+        <!-- Rendered dynamically by viewer.js -->
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-view">
+      <!-- 1. Chat View -->
+      <div id="chatView" style="display: flex; flex-direction: column; height: 100%; width: 100%;">
+        <!-- Empty State -->
+        <div id="emptyState" class="empty-state" style="display: none;">
+          <div class="empty-icon">💬</div>
+          <h2>Выберите диалог слева</h2>
+          <p>Используйте поиск по ключевым словам или фильтры в боковой панели для быстрого перехода к любому из 1 006 чатов.</p>
+        </div>
+
+        <!-- Active Chat Container -->
+        <div id="activeChatContainer" style="display: flex; flex-direction: column; height: 100%; width: 100%;">
+          <header class="chat-header">
+            <button class="btn-mobile-back" id="btnMobileBack" title="Назад к списку чатов">←</button>
+            <div class="chat-header-info">
+              <h2 class="chat-header-title" id="chatTitle">Загрузка...</h2>
+              <div class="chat-header-meta" id="chatMeta"></div>
+            </div>
+            <div class="chat-header-actions">
+              <!-- In-Chat Search Button -->
+              <button class="btn-secondary" id="btnToggleChatSearch" title="Поиск текста в этом диалоге (Cmd+F)">
+                <span>🔍</span>
+                <span>В чате</span>
+              </button>
+              <!-- Primary LLM Transfer Button -->
+              <button class="btn-primary-llm" id="btnTriggerLlm" title="Подготовить контекст для отправки в ChatGPT / Claude / Gemini">
+                <span>✨</span>
+                <span>Для другой нейросети</span>
+              </button>
+              <button class="btn-secondary" id="btnDownloadMd" title="Скачать как Markdown файл">
+                <span>📄</span>
+                <span>Скачать .md</span>
+              </button>
+              <button class="btn-secondary" id="btnPrintChat" title="Распечатать или сохранить в PDF">
+                <span>🖨️</span>
+                <span>PDF</span>
+              </button>
+            </div>
+          </header>
+
+          <!-- In-Chat Search Bar -->
+          <div class="in-chat-search-bar" id="inChatSearchBar" style="display: none;">
+            <span>🔍</span>
+            <input type="text" id="inChatSearchInput" class="in-chat-search-input" placeholder="Поиск в этом чате... (без учета хода мыслей)">
+            <span class="match-counter" id="inChatMatchCounter">0 совпадений</span>
+            <button class="btn-nav-match" id="btnMatchPrev" title="Предыдущее совпадение">▲</button>
+            <button class="btn-nav-match" id="btnMatchNext" title="Следующее совпадение">▼</button>
+            <button class="btn-nav-match" id="btnCloseChatSearch" title="Закрыть поиск (Esc)">✕</button>
+          </div>
+
+          <div class="chat-stream" id="chatStream">
+            <!-- Messages rendered dynamically -->
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Dashboard View -->
+      <div id="dashboardView" style="display: none; height: 100%; overflow-y: auto;">
+        <div class="dashboard-container">
+          <div>
+            <h2 style="font-size: 24px; font-weight: 800; margin-bottom: 4px;">📊 Аналитика архива DeepSeek</h2>
+            <p style="color: var(--text-muted); font-size: 13.5px;">Сводная статистика использования за 2025–2026 годы</p>
+          </div>
+
+          <!-- Key Stat Cards -->
+          <div class="stat-grid">
+            <div class="stat-card">
+              <div class="stat-card-title">💬 Всего диалогов</div>
+              <div class="stat-card-value" id="statTotalChats">1,006</div>
+              <div class="stat-card-desc">сохранено в архиве</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-card-title">📨 Всего сообщений</div>
+              <div class="stat-card-value" id="statTotalMsgs">5,487</div>
+              <div class="stat-card-desc">вопросы и ответы</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-card-title">📎 Прикрепленных файлов</div>
+              <div class="stat-card-value" id="statTotalFiles">1,268</div>
+              <div class="stat-card-desc">в 454 диалогах</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-card-title">💭 Время мышления</div>
+              <div class="stat-card-value" id="statThinkTime">4.4 ч.</div>
+              <div class="stat-card-desc">рассуждения модели (DeepThink)</div>
+            </div>
+          </div>
+
+          <!-- 2-Column Analytics Grid: Days of Week & Categories -->
+          <div class="analytics-grid-2">
+            <!-- Day of Week Chart -->
+            <div class="chart-section">
+              <h3>📅 Активность по дням недели (Понедельник — Воскресенье)</h3>
+              <div class="dow-chart-container" id="dowChartContainer">
+                <!-- Injected via viewer.js -->
+              </div>
+            </div>
+
+            <!-- Categories Breakdown -->
+            <div class="chart-section">
+              <h3>📂 Тематика диалогов</h3>
+              <div class="cat-breakdown-list" id="categoryBreakdownList">
+                <!-- Injected via viewer.js -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Time of Day Cards -->
+          <div class="chart-section">
+            <h3>⏰ Время суток (в какие часы вы чаще общаетесь с нейросетью)</h3>
+            <div class="tod-cards-grid" id="todCardsGrid">
+              <!-- Injected via viewer.js -->
+            </div>
+          </div>
+
+          <!-- Top Active Dates -->
+          <div class="chart-section">
+            <h3>🔥 Самые активные дни (пики переписок)</h3>
+            <div style="overflow-x: auto;">
+              <table class="top-table">
+                <thead>
+                  <tr>
+                    <th>Дата</th>
+                    <th>Количество диалогов</th>
+                    <th>Нагрузка</th>
+                  </tr>
+                </thead>
+                <tbody id="topActiveDatesTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Monthly Bar Chart -->
+          <div class="chart-section">
+            <h3>📈 Активность по месяцам (март 2025 — ноябрь 2026)</h3>
+            <div class="bar-chart-container" id="monthlyChart"></div>
+          </div>
+
+          <!-- Top Longest Chats -->
+          <div class="chart-section">
+            <h3>🏆 Топ-10 самых подробных диалогов</h3>
+            <div style="overflow-x: auto;">
+              <table class="top-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Тема диалога</th>
+                    <th>Дата</th>
+                    <th>Длина</th>
+                  </tr>
+                </thead>
+                <tbody id="topChatsTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modal: Export to Another LLM -->
+  <div class="modal-overlay" id="llmModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">
+          <h2><span>✨</span> Перенос в другую нейросеть</h2>
+          <p>Скопируйте контекст и отправьте в ChatGPT, Claude, Gemini или другой DeepSeek</p>
+        </div>
+        <button class="btn-icon" id="closeLlmModal">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <!-- Settings -->
+        <div class="modal-options-row">
+          <label class="checkbox-label">
+            <input type="checkbox" id="optPromptSystem" checked>
+            <span>Добавить инструкцию для нейросети (рекомендуется)</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="optIncludeFiles" checked>
+            <span>Указывать вложения/файлы</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="optIncludeThinking">
+            <span>Включать ход мыслей (DeepThink)</span>
+          </label>
+          <div style="display: flex; align-items: center; gap: 8px; font-size: 13px; margin-left: auto;">
+            <label for="optMsgRange">Сообщения:</label>
+            <select id="optMsgRange" style="background: var(--bg-hover); color: var(--text-primary); border: 1px solid var(--border-color); border-radius: 6px; padding: 4px 8px; font-size: 12px; outline: none;">
+              <option value="all">Весь диалог</option>
+              <option value="10">Последние 10 сообщений</option>
+              <option value="5">Последние 5 сообщений</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Preview Textarea -->
+        <div class="modal-preview-wrapper">
+          <div class="modal-preview-header">
+            <span>Предпросмотр промпта:</span>
+            <span id="llmWordCount" style="color: var(--accent-color); font-weight: 600;">~1,200 слов</span>
+          </div>
+          <textarea id="llmPromptPreview" class="modal-textarea" readonly spellcheck="false"></textarea>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <span style="font-size: 12px; color: var(--text-muted);">
+          💡 Нажмите <b>«Скопировать»</b>, откройте новую нейросеть и нажмите <b>Cmd+V</b>
+        </span>
+        <div class="modal-actions-right">
+          <button class="btn-secondary" id="btnDownloadLlmPrompt">
+            <span>💾</span> <span>Скачать .txt</span>
+          </button>
+          <button class="btn-primary-llm" id="btnCopyLlmPrompt">
+            <span>📋</span> <span>Скопировать в буфер (Cmd+C)</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Phone Access -->
+  <div class="modal-overlay" id="phoneModal">
+    <div class="modal-card" style="max-width: 520px;">
+      <div class="modal-header">
+        <div class="modal-title">
+          <h2><span>📱</span> Доступ с iPhone / iPad / других устройств</h2>
+          <p>Как открыть этот архив с телефона или планшета</p>
+        </div>
+        <button class="btn-icon" id="closePhoneModal">✕</button>
+      </div>
+      <div class="modal-body" style="gap: 16px;">
+        <div style="background: var(--bg-tertiary); padding: 16px; border-radius: 10px; border: 1px solid var(--border-color); font-size: 13.5px; line-height: 1.6;">
+          <p style="margin-bottom: 10px;"><b>Шаг 1:</b> Убедитесь, что ваш iPhone и Mac подключены к <b>одному Wi-Fi роутеру</b>.</p>
+          <p style="margin-bottom: 10px;"><b>Шаг 2:</b> Откройте браузер Safari на iPhone и введите адрес:</p>
+          <div style="display: flex; align-items: center; gap: 8px; margin: 12px 0;">
+            <input type="text" id="phoneUrlInput" readonly style="flex: 1; padding: 10px 14px; background: var(--code-bg); border: 1px solid var(--accent-color); border-radius: 8px; color: var(--accent-color); font-family: var(--font-mono); font-weight: 700; font-size: 14px; outline: none;">
+            <button class="btn-secondary" id="btnCopyPhoneUrl" style="white-space: nowrap;">📋 Скопировать</button>
+          </div>
+          <p style="color: var(--text-muted); font-size: 12px;">Либо точный адрес, который напечатан в окне терминала Mac при запуске сервера.</p>
+        </div>
+        <div style="font-size: 13px; color: var(--text-secondary); line-height: 1.5;">
+          💡 <b>Совет:</b> В Safari на iPhone нажмите кнопку <b>«Поделиться» → «На экран Домой»</b>. Архив станет запускаться как отдельное красивое приложение на телефоне!
+        </div>
+      </div>
+      <div class="modal-footer" style="justify-content: flex-end;">
+        <button class="btn-secondary" id="btnDonePhoneModal">Понятно</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lightbox Modal for Images -->
+  <div class="lightbox-modal" id="lightboxModal">
+    <img src="" alt="Full preview" class="lightbox-img" id="lightboxImg">
+  </div>
+
+  <!-- Toast Notification -->
+  <div class="toast-notice" id="toastNotice">
+    <span>✨</span>
+    <span class="toast-text">Действие выполнено</span>
+  </div>
+
+  <!-- Scripts -->
+  <script src="assets/vendor/marked.min.js"></script>
+  <script src="assets/vendor/highlight.min.js"></script>
+  <script src="assets/vendor/katex.min.js"></script>
+  <script src="assets/vendor/katex-auto-render.min.js"></script>
+  <script src="viewer.js"></script>
+</body>
+</html>

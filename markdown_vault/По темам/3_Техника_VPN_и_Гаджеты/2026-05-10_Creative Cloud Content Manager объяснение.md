@@ -1,0 +1,1 @@
+../../2026/05-Май/2026-05-10_Creative Cloud Content Manager объяснение.md

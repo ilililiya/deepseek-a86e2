@@ -1,0 +1,1 @@
+../../2025/12-Декабрь/2025-12-08_Solving Algebra Equations Step-by-Step.md

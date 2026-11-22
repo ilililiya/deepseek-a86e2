@@ -1,0 +1,1 @@
+../../2025/12-Декабрь/2025-12-16_Identify Standard Form Polynomials.md
