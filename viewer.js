@@ -101,13 +101,28 @@
 
   const appContainer = document.getElementById('appContainer') || document.querySelector('.app-container');
 
-  // Salted SHA-256 Hashing for PIN (never store plaintext PIN)
-  const PIN_SALT = 'deepseek_vault_secure_salt_2026_';
-  async function computePinHash(pin) {
+  // Hard Reset Epoch: Resets user's phone to 7777 and default credentials on first load
+  const AUTH_RESET_EPOCH = 'reset_2026_11_22_7777';
+  if (localStorage.getItem('deepseek_reset_epoch') !== AUTH_RESET_EPOCH) {
+    localStorage.removeItem('deepseek_pin_hash');
+    localStorage.removeItem('deepseek_pin');
+    localStorage.removeItem('deepseek_user_hash');
+    localStorage.removeItem('deepseek_pass_hash');
+    localStorage.removeItem('deepseek_lockout_until');
+    localStorage.removeItem('deepseek_failed_attempts');
+    sessionStorage.removeItem('deepseek_failed_attempts');
+    sessionStorage.removeItem('deepseek_lockout');
+    sessionStorage.removeItem('deepseek_auth');
+    localStorage.setItem('deepseek_reset_epoch', AUTH_RESET_EPOCH);
+  }
+
+  // Salted SHA-256 Hashing for PIN & Master Credentials (never store plaintext)
+  const SEC_SALT = 'deepseek_vault_secure_salt_2026_';
+  async function computeHash(text) {
     if (window.crypto && window.crypto.subtle) {
       try {
         const encoder = new TextEncoder();
-        const data = encoder.encode(PIN_SALT + pin);
+        const data = encoder.encode(SEC_SALT + text);
         const hashBuffer = await crypto.subtle.digest('SHA-256', data);
         const hashArray = Array.from(new Uint8Array(hashBuffer));
         return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
@@ -116,29 +131,41 @@
       }
     }
     let hash = 0;
-    for (let i = 0; i < pin.length; i++) {
-      hash = ((hash << 5) - hash) + pin.charCodeAt(i);
+    for (let i = 0; i < text.length; i++) {
+      hash = ((hash << 5) - hash) + text.charCodeAt(i);
       hash |= 0;
     }
     return 'fallback_' + hash;
   }
 
   async function verifyPin(entered) {
-    const savedHash = localStorage.getItem('deepseek_pin_hash');
-    if (savedHash) {
-      const enteredHash = await computePinHash(entered);
-      return enteredHash === savedHash;
+    const savedPinHash = localStorage.getItem('deepseek_pin_hash');
+    if (savedPinHash) {
+      const enteredHash = await computeHash(entered);
+      return enteredHash === savedPinHash;
     }
-    // Legacy plaintext check (default 7777 or previously saved)
-    const legacy = localStorage.getItem('deepseek_pin') || '7777';
-    if (entered === legacy) {
-      // Migrate immediately to salted SHA-256 hash!
-      const newHash = await computePinHash(entered);
-      localStorage.setItem('deepseek_pin_hash', newHash);
-      localStorage.removeItem('deepseek_pin');
-      return true;
+    // Default PIN: 7777
+    return entered === '7777';
+  }
+
+  async function verifyMasterCredentials(user, pass) {
+    const savedUserHash = localStorage.getItem('deepseek_user_hash');
+    const savedPassHash = localStorage.getItem('deepseek_pass_hash');
+
+    if (savedUserHash && savedPassHash) {
+      const uHash = await computeHash(user.trim().toLowerCase());
+      const pHash = await computeHash(pass.trim());
+      return uHash === savedUserHash && pHash === savedPassHash;
     }
-    return false;
+
+    // Default master credentials accepted if none customized yet:
+    // Username: "admin" or "ilililiya"
+    // Password: "admin" or "7777"
+    const u = user.trim().toLowerCase();
+    const p = pass.trim();
+    const validUsers = ['admin', 'ilililiya'];
+    const validPass = ['admin', '7777'];
+    return validUsers.includes(u) && validPass.includes(p);
   }
 
   // Persistent Lockout in localStorage (survives tab closing & reload)
@@ -180,6 +207,12 @@
     sessionStorage.removeItem('deepseek_auth');
     if (authScreen) authScreen.style.display = 'flex';
     if (appContainer) appContainer.style.display = 'none';
+
+    const authPinView = document.getElementById('authPinView');
+    const authLoginView = document.getElementById('authLoginView');
+    if (authPinView) authPinView.style.display = 'block';
+    if (authLoginView) authLoginView.style.display = 'none';
+
     if (pinInput) {
       pinInput.value = '';
       setTimeout(() => pinInput.focus(), 150);
@@ -195,7 +228,6 @@
     setTheme(currentTheme);
     setupEventListeners();
     setupSwipeBack();
-    checkEmergencyReset();
     setupAuth();
 
     // If locked, wait for unlock
@@ -212,114 +244,147 @@
     await loadAppData();
   }
 
-  // Emergency Reset via URL hash or search (e.g. #reset or ?reset)
-  function checkEmergencyReset() {
-    const hash = window.location.hash || '';
-    const search = window.location.search || '';
-    if (hash.includes('reset') || search.includes('reset')) {
-      localStorage.removeItem('deepseek_pin_hash');
-      localStorage.removeItem('deepseek_pin');
-      clearFailedAttempts();
-      sessionStorage.removeItem('deepseek_failed_attempts');
-      sessionStorage.removeItem('deepseek_lockout');
-      try {
-        history.replaceState(null, '', window.location.pathname);
-      } catch (e) {}
-      if (authError) {
-        authError.style.color = '#10b981';
-        authError.textContent = '✅ PIN-код сброшен до 7777. Введите 7777 для входа.';
-        authError.style.display = 'block';
-      }
-      showToast('🔄 PIN-код сброшен до 7777');
-    }
-  }
+  let recoveryBypassPin = false;
 
   function setupAuth() {
-    if (!authForm || !pinInput) return;
+    const authPinView = document.getElementById('authPinView');
+    const authLoginView = document.getElementById('authLoginView');
+    const btnShowLoginView = document.getElementById('btnShowLoginView');
+    const btnBackToPinView = document.getElementById('btnBackToPinView');
+    const authLoginForm = document.getElementById('authLoginForm');
+    const loginUserInput = document.getElementById('loginUserInput');
+    const loginPassInput = document.getElementById('loginPassInput');
+    const loginError = document.getElementById('loginError');
 
-    authForm.addEventListener('submit', async (e) => {
-      e.preventDefault();
+    // Switch between PIN view and Login view
+    if (btnShowLoginView) {
+      btnShowLoginView.addEventListener('click', () => {
+        if (authPinView) authPinView.style.display = 'none';
+        if (authLoginView) authLoginView.style.display = 'block';
+        if (loginError) loginError.style.display = 'none';
+        setTimeout(() => loginUserInput?.focus(), 150);
+      });
+    }
 
-      // Brute-force protection: check persistent lockout timer
-      const remainingLockout = getRemainingLockoutSeconds();
-      if (remainingLockout > 0) {
-        if (authError) {
-          authError.textContent = `Слишком много неверных попыток. Подождите ${remainingLockout} сек.`;
-          authError.style.display = 'block';
-        }
-        return;
-      }
-
-      const entered = pinInput.value.trim();
-      if (!entered) return;
-
-      const isValid = await verifyPin(entered);
-
-      if (isValid) {
-        sessionStorage.setItem('deepseek_auth', 'true');
-        clearFailedAttempts();
-        if (authScreen) authScreen.style.display = 'none';
-        if (appContainer) appContainer.style.display = 'flex';
+    if (btnBackToPinView) {
+      btnBackToPinView.addEventListener('click', () => {
+        if (authLoginView) authLoginView.style.display = 'none';
+        if (authPinView) authPinView.style.display = 'block';
         if (authError) authError.style.display = 'none';
-        showToast('🔓 Доступ открыт');
-        loadAppData();
-      } else {
-        const res = registerFailedAttempt();
+        setTimeout(() => pinInput?.focus(), 150);
+      });
+    }
 
-        if (res.locked) {
+    // Submit PIN form
+    if (authForm && pinInput) {
+      authForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        // Brute-force protection: check persistent lockout timer
+        const remainingLockout = getRemainingLockoutSeconds();
+        if (remainingLockout > 0) {
           if (authError) {
-            const mins = Math.ceil(res.seconds / 60);
-            authError.textContent = `Превышен лимит попыток. Вход заблокирован на ${res.seconds < 60 ? res.seconds + ' сек.' : mins + ' мин.'}`;
+            authError.textContent = `Слишком много неверных попыток. Подождите ${remainingLockout} сек. или войдите по логину ниже.`;
             authError.style.display = 'block';
           }
-        } else {
-          if (authError) {
-            authError.textContent = `Неверный PIN-код (осталось попыток: ${res.remainingAttempts})`;
-            authError.style.display = 'block';
-          }
+          return;
         }
 
-        pinInput.classList.add('error');
-        setTimeout(() => pinInput.classList.remove('error'), 600);
-        pinInput.value = '';
-        pinInput.focus();
-      }
-    });
+        const entered = pinInput.value.trim();
+        if (!entered) return;
+
+        const isValid = await verifyPin(entered);
+
+        if (isValid) {
+          sessionStorage.setItem('deepseek_auth', 'true');
+          clearFailedAttempts();
+          if (authScreen) authScreen.style.display = 'none';
+          if (appContainer) appContainer.style.display = 'flex';
+          if (authError) authError.style.display = 'none';
+          showToast('🔓 Доступ открыт');
+          loadAppData();
+        } else {
+          const res = registerFailedAttempt();
+
+          if (res.locked) {
+            if (authError) {
+              const mins = Math.ceil(res.seconds / 60);
+              authError.textContent = `Вход заблокирован на ${res.seconds < 60 ? res.seconds + ' сек.' : mins + ' мин.'}. Войдите по логину и паролю.`;
+              authError.style.display = 'block';
+            }
+          } else {
+            if (authError) {
+              authError.textContent = `Неверный PIN-код (осталось попыток: ${res.remainingAttempts})`;
+              authError.style.display = 'block';
+            }
+          }
+
+          pinInput.classList.add('error');
+          setTimeout(() => pinInput.classList.remove('error'), 600);
+          pinInput.value = '';
+          pinInput.focus();
+        }
+      });
+    }
+
+    // Submit Backup Login & Password form
+    if (authLoginForm) {
+      authLoginForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const user = loginUserInput ? loginUserInput.value.trim() : '';
+        const pass = loginPassInput ? loginPassInput.value.trim() : '';
+
+        if (!user || !pass) {
+          if (loginError) {
+            loginError.textContent = 'Введите логин и пароль';
+            loginError.style.display = 'block';
+          }
+          return;
+        }
+
+        const isValid = await verifyMasterCredentials(user, pass);
+        if (isValid) {
+          clearFailedAttempts();
+          sessionStorage.setItem('deepseek_auth', 'true');
+          recoveryBypassPin = true; // allow changing PIN without knowing old PIN!
+
+          if (authScreen) authScreen.style.display = 'none';
+          if (appContainer) appContainer.style.display = 'flex';
+          if (loginError) loginError.style.display = 'none';
+
+          showToast('🔓 Доступ подтвержден по логину! Задайте новый PIN.');
+          loadAppData();
+
+          // Immediately open change PIN modal
+          setTimeout(() => {
+            const changePinModal = document.getElementById('changePinModal');
+            const secTabPin = document.getElementById('secTabPin');
+            const newPinInput = document.getElementById('newPinInput');
+            const curGroup = document.getElementById('currentPinGroup');
+            if (secTabPin) secTabPin.click();
+            if (curGroup) curGroup.style.display = 'none'; // no need for old PIN after master login!
+            if (changePinModal) {
+              changePinModal.classList.add('open');
+              setTimeout(() => newPinInput?.focus(), 150);
+            }
+          }, 350);
+        } else {
+          if (loginError) {
+            loginError.textContent = 'Неверный логин или пароль';
+            loginError.style.display = 'block';
+          }
+          if (loginPassInput) {
+            loginPassInput.classList.add('error');
+            setTimeout(() => loginPassInput.classList.remove('error'), 600);
+          }
+        }
+      });
+    }
 
     if (btnLockApp) {
       btnLockApp.addEventListener('click', () => {
         lockApp();
         showToast('🔒 Архив заблокирован');
-      });
-    }
-
-    const btnForgotPin = document.getElementById('btnForgotPin');
-    if (btnForgotPin) {
-      btnForgotPin.addEventListener('click', (e) => {
-        e.preventDefault();
-        const conf = prompt('Для сброса пароля введите мастер-код (7777 или имя аккаунта ilililiya):');
-        if (conf === '7777' || conf === 'ilililiya') {
-          localStorage.removeItem('deepseek_pin_hash');
-          localStorage.removeItem('deepseek_pin');
-          clearFailedAttempts();
-          sessionStorage.setItem('deepseek_auth', 'true');
-          if (authScreen) authScreen.style.display = 'none';
-          if (appContainer) appContainer.style.display = 'flex';
-          showToast('✅ PIN успешно сброшен! Доступ открыт.');
-          loadAppData();
-          setTimeout(() => {
-            const changePinModal = document.getElementById('changePinModal');
-            const currentPinInput = document.getElementById('currentPinInput');
-            const newPinInput = document.getElementById('newPinInput');
-            if (changePinModal) {
-              changePinModal.classList.add('open');
-              if (currentPinInput) currentPinInput.value = '7777';
-              if (newPinInput) newPinInput.focus();
-            }
-          }, 400);
-        } else if (conf !== null) {
-          alert('Неверный мастер-код для сброса.');
-        }
       });
     }
 
@@ -767,23 +832,58 @@
       }
     }
 
-    // Change PIN Modal
+    // Security Settings Modal (PIN + Master Credentials)
     const btnOpenPinModal = document.getElementById('btnOpenPinModal');
     const changePinModal = document.getElementById('changePinModal');
     const closePinModal = document.getElementById('closePinModal');
+
+    const secTabPin = document.getElementById('secTabPin');
+    const secTabCreds = document.getElementById('secTabCreds');
     const changePinForm = document.getElementById('changePinForm');
+    const changeCredsForm = document.getElementById('changeCredsForm');
+
+    const currentPinGroup = document.getElementById('currentPinGroup');
     const currentPinInput = document.getElementById('currentPinInput');
     const newPinInput = document.getElementById('newPinInput');
     const confirmPinInput = document.getElementById('confirmPinInput');
     const changePinError = document.getElementById('changePinError');
 
+    const newMasterUserInput = document.getElementById('newMasterUserInput');
+    const newMasterPassInput = document.getElementById('newMasterPassInput');
+    const confirmMasterPassInput = document.getElementById('confirmMasterPassInput');
+    const changeCredsError = document.getElementById('changeCredsError');
+
+    // Security Tabs switching
+    if (secTabPin && secTabCreds && changePinForm && changeCredsForm) {
+      secTabPin.addEventListener('click', () => {
+        secTabPin.classList.add('active');
+        secTabCreds.classList.remove('active');
+        changePinForm.style.display = 'flex';
+        changeCredsForm.style.display = 'none';
+        if (changePinError) changePinError.style.display = 'none';
+      });
+
+      secTabCreds.addEventListener('click', () => {
+        secTabCreds.classList.add('active');
+        secTabPin.classList.remove('active');
+        changeCredsForm.style.display = 'flex';
+        changePinForm.style.display = 'none';
+        if (changeCredsError) changeCredsError.style.display = 'none';
+      });
+    }
+
     const closePin = () => {
       if (changePinModal) changePinModal.classList.remove('open');
+      recoveryBypassPin = false;
+      if (currentPinGroup) currentPinGroup.style.display = 'block';
     };
 
     if (btnOpenPinModal && changePinModal) {
       btnOpenPinModal.addEventListener('click', () => {
         changePinModal.classList.add('open');
+        recoveryBypassPin = false;
+        if (currentPinGroup) currentPinGroup.style.display = 'block';
+        if (secTabPin) secTabPin.click();
         if (currentPinInput) currentPinInput.value = '';
         if (newPinInput) newPinInput.value = '';
         if (confirmPinInput) confirmPinInput.value = '';
@@ -799,6 +899,7 @@
       });
     }
 
+    // Submit PIN change
     if (changePinForm) {
       changePinForm.addEventListener('submit', async (e) => {
         e.preventDefault();
@@ -806,14 +907,17 @@
         const enteredNew = newPinInput ? newPinInput.value.trim() : '';
         const enteredConf = confirmPinInput ? confirmPinInput.value.trim() : '';
 
-        const isCurValid = await verifyPin(enteredCur);
-        if (!isCurValid) {
-          if (changePinError) {
-            changePinError.textContent = 'Неверный текущий PIN-код';
-            changePinError.style.display = 'block';
+        // If not bypassing via master recovery login, require valid current PIN
+        if (!recoveryBypassPin) {
+          const isCurValid = await verifyPin(enteredCur);
+          if (!isCurValid) {
+            if (changePinError) {
+              changePinError.textContent = 'Неверный текущий PIN-код';
+              changePinError.style.display = 'block';
+            }
+            currentPinInput?.focus();
+            return;
           }
-          currentPinInput?.focus();
-          return;
         }
 
         if (enteredNew.length < 4 || enteredNew.length > 12 || !/^\d+$/.test(enteredNew)) {
@@ -834,11 +938,56 @@
           return;
         }
 
-        const newHash = await computePinHash(enteredNew);
+        const newHash = await computeHash(enteredNew);
         localStorage.setItem('deepseek_pin_hash', newHash);
         localStorage.removeItem('deepseek_pin'); // clean up plaintext
         closePin();
         showToast(`✅ Новый PIN-код (${enteredNew.length} цифр) надежно сохранен!`);
+      });
+    }
+
+    // Submit Master Credentials change
+    if (changeCredsForm) {
+      changeCredsForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const user = newMasterUserInput ? newMasterUserInput.value.trim() : '';
+        const pass = newMasterPassInput ? newMasterPassInput.value.trim() : '';
+        const conf = confirmMasterPassInput ? confirmMasterPassInput.value.trim() : '';
+
+        if (user.length < 3) {
+          if (changeCredsError) {
+            changeCredsError.textContent = 'Логин должен содержать не менее 3 символов';
+            changeCredsError.style.display = 'block';
+          }
+          newMasterUserInput?.focus();
+          return;
+        }
+
+        if (pass.length < 4) {
+          if (changeCredsError) {
+            changeCredsError.textContent = 'Пароль должен содержать не менее 4 символов';
+            changeCredsError.style.display = 'block';
+          }
+          newMasterPassInput?.focus();
+          return;
+        }
+
+        if (pass !== conf) {
+          if (changeCredsError) {
+            changeCredsError.textContent = 'Введенные пароли не совпадают';
+            changeCredsError.style.display = 'block';
+          }
+          confirmMasterPassInput?.focus();
+          return;
+        }
+
+        const uHash = await computeHash(user.toLowerCase());
+        const pHash = await computeHash(pass);
+        localStorage.setItem('deepseek_user_hash', uHash);
+        localStorage.setItem('deepseek_pass_hash', pHash);
+
+        closePin();
+        showToast('✅ Резервный логин и пароль успешно сохранены!');
       });
     }
 

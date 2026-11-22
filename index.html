@@ -25,22 +25,48 @@
 </head>
 <body data-theme="dark">
 
-  <!-- PIN Code Lock Screen for Web Protection -->
+  <!-- PIN & Login Screen for Web Protection -->
   <div class="auth-overlay" id="authScreen">
     <div class="auth-card">
       <div class="auth-logo">🐋</div>
-      <h2>Личный архив DeepSeek</h2>
-      <p>Введите PIN-код для доступа к архиву переписок</p>
-      <form id="authForm" onsubmit="return false;">
-        <div class="pin-input-wrapper">
-          <input type="password" id="pinInput" class="pin-input" placeholder="Введите PIN-код" maxlength="12" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" autofocus>
-        </div>
-        <div id="authError" class="auth-error" style="display: none;">Неверный PIN-код</div>
-        <button type="submit" id="btnAuthSubmit" class="btn-auth-submit">Войти в архив</button>
-        <div style="margin-top: 14px; text-align: center;">
-          <a href="#" id="btnForgotPin" style="font-size: 12px; color: var(--text-muted); text-decoration: underline; cursor: pointer;">Забыли или сбросить PIN-код?</a>
-        </div>
-      </form>
+
+      <!-- View 1: PIN-code Login -->
+      <div id="authPinView">
+        <h2>Личный архив DeepSeek</h2>
+        <p>Введите PIN-код для доступа к архиву переписок</p>
+        <form id="authForm" onsubmit="return false;">
+          <div class="pin-input-wrapper">
+            <input type="password" id="pinInput" class="pin-input" placeholder="Введите PIN-код" maxlength="12" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" autofocus>
+          </div>
+          <div id="authError" class="auth-error" style="display: none;">Неверный PIN-код</div>
+          <button type="submit" id="btnAuthSubmit" class="btn-auth-submit">Войти в архив</button>
+          <div style="margin-top: 14px; text-align: center;">
+            <button type="button" id="btnShowLoginView" class="btn-link-login">🔑 Войти по логину и паролю</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- View 2: Backup Login & Password -->
+      <div id="authLoginView" style="display: none;">
+        <h2>Восстановление доступа</h2>
+        <p>Введите резервный логин и пароль для сброса PIN-кода</p>
+        <form id="authLoginForm" onsubmit="return false;" style="display: flex; flex-direction: column; gap: 14px; margin-top: 16px;">
+          <div>
+            <label style="display: block; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; text-align: left;">Логин</label>
+            <input type="text" id="loginUserInput" class="form-input" placeholder="Логин (по умолчанию: admin)" autocomplete="username" style="width: 100%; padding: 12px 14px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-size: 16px; outline: none; box-sizing: border-box;">
+          </div>
+          <div>
+            <label style="display: block; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; text-align: left;">Пароль</label>
+            <input type="password" id="loginPassInput" class="form-input" placeholder="Пароль (по умолчанию: admin)" autocomplete="current-password" style="width: 100%; padding: 12px 14px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-size: 16px; outline: none; box-sizing: border-box;">
+          </div>
+          <div id="loginError" class="auth-error" style="display: none; text-align: center;"></div>
+          <button type="submit" id="btnLoginSubmit" class="btn-auth-submit" style="margin-top: 6px;">Войти и изменить PIN</button>
+          <div style="margin-top: 8px; text-align: center;">
+            <button type="button" id="btnBackToPinView" class="btn-link-login">← Вернуться к вводу PIN</button>
+          </div>
+        </form>
+      </div>
+
     </div>
   </div>
 
@@ -354,32 +380,61 @@
     </div>
   </div>
 
-  <!-- Modal: Change PIN Code -->
+  <!-- Modal: Security Settings (PIN + Master Credentials) -->
   <div class="modal-overlay" id="changePinModal">
-    <div class="modal-card" style="max-width: 440px;">
+    <div class="modal-card" style="max-width: 460px;">
       <div class="modal-header">
         <div class="modal-title">
-          <h2><span>🔑</span> Смена PIN-кода</h2>
-          <p>Установите надежный цифровой PIN (например, 6 цифр как на iPhone)</p>
+          <h2><span>🔐</span> Безопасность и пароли</h2>
+          <p>Управление быстрым PIN-кодом и резервным логином</p>
         </div>
         <button class="btn-icon" id="closePinModal">✕</button>
       </div>
+
+      <!-- Security Tabs -->
+      <div class="security-modal-tabs">
+        <button type="button" class="sec-tab-btn active" id="secTabPin">🔢 PIN-код</button>
+        <button type="button" class="sec-tab-btn" id="secTabCreds">👤 Логин и пароль</button>
+      </div>
+
       <div class="modal-body" style="gap: 16px;">
+        <!-- Tab 1: Change PIN -->
         <form id="changePinForm" onsubmit="return false;" style="display: flex; flex-direction: column; gap: 14px;">
-          <div>
+          <div id="currentPinGroup">
             <label style="display: block; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px;">Текущий PIN-код</label>
-            <input type="password" id="currentPinInput" class="form-input" placeholder="Введите текущий PIN" inputmode="numeric" pattern="[0-9]*" maxlength="12" style="width: 100%; padding: 12px 14px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-size: 16px; outline: none;">
+            <input type="password" id="currentPinInput" class="form-input" placeholder="Введите текущий PIN" inputmode="numeric" pattern="[0-9]*" maxlength="12" style="width: 100%; padding: 12px 14px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-size: 16px; outline: none; box-sizing: border-box;">
           </div>
           <div>
-            <label style="display: block; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px;">Новый PIN-код (рекомендуется 6 цифр)</label>
-            <input type="password" id="newPinInput" class="form-input" placeholder="Новый PIN (4-8 цифр, напр. 6 цифр)" inputmode="numeric" pattern="[0-9]*" maxlength="12" style="width: 100%; padding: 12px 14px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-size: 16px; outline: none;">
+            <label style="display: block; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px;">Новый PIN-код (от 4 до 8 цифр, рекомендуется 6)</label>
+            <input type="password" id="newPinInput" class="form-input" placeholder="Новый PIN (напр. 6 цифр)" inputmode="numeric" pattern="[0-9]*" maxlength="12" style="width: 100%; padding: 12px 14px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-size: 16px; outline: none; box-sizing: border-box;">
           </div>
           <div>
             <label style="display: block; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px;">Повторите новый PIN-код</label>
-            <input type="password" id="confirmPinInput" class="form-input" placeholder="Повторите новый PIN" inputmode="numeric" pattern="[0-9]*" maxlength="12" style="width: 100%; padding: 12px 14px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-size: 16px; outline: none;">
+            <input type="password" id="confirmPinInput" class="form-input" placeholder="Повторите новый PIN" inputmode="numeric" pattern="[0-9]*" maxlength="12" style="width: 100%; padding: 12px 14px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-size: 16px; outline: none; box-sizing: border-box;">
           </div>
           <div id="changePinError" class="auth-error" style="display: none; color: var(--accent-red); font-size: 13px; font-weight: 600; text-align: center;"></div>
           <button type="submit" id="btnSaveNewPin" class="btn-auth-submit" style="margin-top: 6px; padding: 12px; width: 100%;">Сохранить новый PIN</button>
+        </form>
+
+        <!-- Tab 2: Change Master Login & Password -->
+        <form id="changeCredsForm" onsubmit="return false;" style="display: none; flex-direction: column; gap: 14px;">
+          <p style="font-size: 12.5px; color: var(--text-muted); line-height: 1.5; margin: 0 0 4px 0;">
+            Резервный логин и пароль используются для сброса PIN-кода, если вы его забудете.
+          </p>
+          <div>
+            <label style="display: block; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px;">Новый логин</label>
+            <input type="text" id="newMasterUserInput" class="form-input" placeholder="Придумайте логин (по умолч.: admin)" autocomplete="username" style="width: 100%; padding: 12px 14px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-size: 16px; outline: none; box-sizing: border-box;">
+          </div>
+          <div>
+            <label style="display: block; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px;">Новый пароль</label>
+            <input type="password" id="newMasterPassInput" class="form-input" placeholder="Придумайте надежный пароль" autocomplete="new-password" style="width: 100%; padding: 12px 14px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-size: 16px; outline: none; box-sizing: border-box;">
+          </div>
+          <div>
+            <label style="display: block; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px;">Повторите новый пароль</label>
+            <input type="password" id="confirmMasterPassInput" class="form-input" placeholder="Повторите новый пароль" autocomplete="new-password" style="width: 100%; padding: 12px 14px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-size: 16px; outline: none; box-sizing: border-box;">
+          </div>
+          <div id="changeCredsError" class="auth-error" style="display: none; color: var(--accent-red); font-size: 13px; font-weight: 600; text-align: center;"></div>
+          <button type="submit" id="btnSaveNewCreds" class="btn-auth-submit" style="margin-top: 6px; padding: 12px; width: 100%;">Сохранить логин и пароль</button>
         </form>
       </div>
     </div>
