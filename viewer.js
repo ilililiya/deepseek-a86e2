@@ -153,14 +153,41 @@
     }
   }
 
+  let isFullIndexLoading = false;
+  let fullIndexLoaded = false;
+
+  async function loadFullIndexInBackground() {
+    if (fullIndexLoaded || isFullIndexLoading) return;
+    isFullIndexLoading = true;
+    try {
+      const fullRes = await fetch('search_index.json').then(r => r.json());
+      const map = new Map(fullRes.map(c => [c.id, c.search_messages || '']));
+      searchIndex.forEach(c => {
+        if (map.has(c.id)) {
+          c.search_messages = map.get(c.id);
+        }
+      });
+      fullIndexLoaded = true;
+      console.log('Полнотекстовый поисковый индекс успешно загружен в фоне.');
+      if (currentSearch && (searchScope === 'messages' || searchScope === 'all')) {
+        renderSidebar();
+      }
+    } catch (e) {
+      console.warn('Не удалось загрузить полный индекс поиска:', e);
+    } finally {
+      isFullIndexLoading = false;
+    }
+  }
+
   async function loadAppData() {
     if (searchIndex.length > 0) return; // already loaded
     try {
-      const [idxRes, statsRes] = await Promise.all([
-        fetch('search_index.json').then(r => r.json()),
+      // 1. Загружаем легкий каталог (всего ~100 КБ) и статистику для мгновенного отображения интерфейса
+      const [catRes, statsRes] = await Promise.all([
+        fetch('catalog.json').then(r => r.json()).catch(() => fetch('search_index.json').then(r => r.json())),
         fetch('stats.json').then(r => r.json()).catch(() => null)
       ]);
-      searchIndex = idxRes;
+      searchIndex = catRes;
       statsData = statsRes;
       renderSidebar();
       renderDashboard();
@@ -174,6 +201,9 @@
         const firstPinned = searchIndex.find(c => c.pinned);
         selectChat(firstPinned ? firstPinned.id : searchIndex[0].id);
       }
+
+      // 2. Фоново (без блокировки интерфейса) подгружаем базу сообщений для глубокого поиска
+      setTimeout(loadFullIndexInBackground, 200);
     } catch (err) {
       console.error('Ошибка загрузки данных архива:', err);
       if (emptyState) {
