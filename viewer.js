@@ -199,7 +199,10 @@
         selectChat(id);
       } else if (searchIndex.length > 0) {
         const firstPinned = searchIndex.find(c => c.pinned);
-        selectChat(firstPinned ? firstPinned.id : searchIndex[0].id);
+        // На смартфонах оставляем список чатов открытым, чтобы пользователь сначала видел список!
+        if (window.innerWidth > 768) {
+          selectChat(firstPinned ? firstPinned.id : searchIndex[0].id);
+        }
       }
 
       // 2. Фоново (без блокировки интерфейса) подгружаем базу сообщений для глубокого поиска
@@ -224,7 +227,12 @@
     });
 
     tabChats.addEventListener('click', () => switchView('chats'));
-    tabDashboard.addEventListener('click', () => switchView('dashboard'));
+    tabDashboard.addEventListener('click', () => {
+      switchView('dashboard');
+      if (window.innerWidth <= 768) {
+        document.querySelector('.sidebar')?.classList.add('mobile-hidden');
+      }
+    });
 
     // Global Search Input
     searchInput.addEventListener('input', (e) => {
@@ -361,6 +369,13 @@
       });
     }
 
+    const btnMobileBackDash = document.getElementById('btnMobileBackDash');
+    if (btnMobileBackDash) {
+      btnMobileBackDash.addEventListener('click', () => {
+        document.querySelector('.sidebar')?.classList.remove('mobile-hidden');
+      });
+    }
+
     // Phone Access Modal
     const btnPhoneModal = document.getElementById('btnPhoneModal');
     const phoneModal = document.getElementById('phoneModal');
@@ -403,6 +418,77 @@
       }
     }
 
+    // Change PIN Modal
+    const btnOpenPinModal = document.getElementById('btnOpenPinModal');
+    const changePinModal = document.getElementById('changePinModal');
+    const closePinModal = document.getElementById('closePinModal');
+    const changePinForm = document.getElementById('changePinForm');
+    const currentPinInput = document.getElementById('currentPinInput');
+    const newPinInput = document.getElementById('newPinInput');
+    const confirmPinInput = document.getElementById('confirmPinInput');
+    const changePinError = document.getElementById('changePinError');
+
+    const closePin = () => {
+      if (changePinModal) changePinModal.classList.remove('open');
+    };
+
+    if (btnOpenPinModal && changePinModal) {
+      btnOpenPinModal.addEventListener('click', () => {
+        changePinModal.classList.add('open');
+        if (currentPinInput) currentPinInput.value = '';
+        if (newPinInput) newPinInput.value = '';
+        if (confirmPinInput) confirmPinInput.value = '';
+        if (changePinError) changePinError.style.display = 'none';
+        setTimeout(() => currentPinInput?.focus(), 150);
+      });
+    }
+
+    if (closePinModal) closePinModal.addEventListener('click', closePin);
+    if (changePinModal) {
+      changePinModal.addEventListener('click', (e) => {
+        if (e.target === changePinModal) closePin();
+      });
+    }
+
+    if (changePinForm) {
+      changePinForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const activePin = localStorage.getItem('deepseek_pin') || '7777';
+        const enteredCur = currentPinInput ? currentPinInput.value.trim() : '';
+        const enteredNew = newPinInput ? newPinInput.value.trim() : '';
+        const enteredConf = confirmPinInput ? confirmPinInput.value.trim() : '';
+
+        if (enteredCur !== activePin) {
+          if (changePinError) {
+            changePinError.textContent = 'Неверный текущий PIN-код (по умолчанию: 7777)';
+            changePinError.style.display = 'block';
+          }
+          currentPinInput?.focus();
+          return;
+        }
+        if (enteredNew.length < 4) {
+          if (changePinError) {
+            changePinError.textContent = 'Новый PIN должен быть не менее 4 цифр';
+            changePinError.style.display = 'block';
+          }
+          newPinInput?.focus();
+          return;
+        }
+        if (enteredNew !== enteredConf) {
+          if (changePinError) {
+            changePinError.textContent = 'Введенные новые PIN-коды не совпадают';
+            changePinError.style.display = 'block';
+          }
+          confirmPinInput?.focus();
+          return;
+        }
+
+        localStorage.setItem('deepseek_pin', enteredNew);
+        closePin();
+        showToast(`✅ PIN-код успешно изменен на: ${enteredNew}`);
+      });
+    }
+
     // Lightbox close
     if (lightboxModal) {
       lightboxModal.addEventListener('click', () => {
@@ -425,7 +511,9 @@
         searchInput.focus();
         searchInput.select();
       } else if (e.key === 'Escape') {
-        if (lightboxModal && lightboxModal.classList.contains('open')) {
+        if (changePinModal && changePinModal.classList.contains('open')) {
+          changePinModal.classList.remove('open');
+        } else if (lightboxModal && lightboxModal.classList.contains('open')) {
           lightboxModal.classList.remove('open');
         } else if (llmModal && llmModal.classList.contains('open')) {
           closeLlmModal();
@@ -612,6 +700,7 @@
   async function selectChat(id, highlightTerm = null) {
     activeChatId = id;
     window.location.hash = `#chat=${id}`;
+    switchView('chats');
 
     // On mobile screens, hide sidebar to show the chat
     if (window.innerWidth <= 768) {

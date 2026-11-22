@@ -2,8 +2,23 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Архив диалогов DeepSeek</title>
+
+  <!-- iOS Web App & PWA Capabilities -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="DeepSeek">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#0d1117">
+  
+  <!-- Apple Touch Icons & Favicons -->
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="64x64" href="assets/icons/favicon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png">
+  <link rel="manifest" href="manifest.json">
+
   <link rel="stylesheet" href="assets/vendor/katex.min.css">
   <link rel="stylesheet" href="assets/vendor/highlight-dark.min.css">
   <link rel="stylesheet" href="viewer.css">
@@ -18,7 +33,7 @@
       <p>Введите PIN-код для доступа к архиву переписок</p>
       <form id="authForm" onsubmit="return false;">
         <div class="pin-input-wrapper">
-          <input type="password" id="pinInput" class="pin-input" placeholder="••••" maxlength="16" autocomplete="current-password" autofocus>
+          <input type="password" id="pinInput" class="pin-input" placeholder="••••" maxlength="16" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" autofocus>
         </div>
         <div id="authError" class="auth-error" style="display: none;">Неверный PIN-код</div>
         <button type="submit" id="btnAuthSubmit" class="btn-auth-submit">Войти в архив</button>
@@ -39,6 +54,9 @@
           </div>
         </div>
         <div class="header-actions">
+          <button class="btn-icon" id="btnOpenPinModal" title="Сменить PIN-код доступа">
+            <span>🔑</span>
+          </button>
           <button class="btn-icon" id="btnPhoneModal" title="Как открыть с iPhone или других устройств">
             <span>📱</span>
           </button>
@@ -110,7 +128,10 @@
         <!-- Active Chat Container -->
         <div id="activeChatContainer" style="display: flex; flex-direction: column; height: 100%; width: 100%;">
           <header class="chat-header">
-            <button class="btn-mobile-back" id="btnMobileBack" title="Назад к списку чатов">←</button>
+            <button class="btn-mobile-back" id="btnMobileBack" title="Назад к списку чатов">
+              <span class="back-arrow">‹</span>
+              <span class="back-label">Чаты</span>
+            </button>
             <div class="chat-header-info">
               <h2 class="chat-header-title" id="chatTitle">Загрузка...</h2>
               <div class="chat-header-meta" id="chatMeta"></div>
@@ -119,18 +140,19 @@
               <!-- In-Chat Search Button -->
               <button class="btn-secondary" id="btnToggleChatSearch" title="Поиск текста в этом диалоге (Cmd+F)">
                 <span>🔍</span>
-                <span>В чате</span>
+                <span class="btn-text-search">В чате</span>
               </button>
               <!-- Primary LLM Transfer Button -->
               <button class="btn-primary-llm" id="btnTriggerLlm" title="Подготовить контекст для отправки в ChatGPT / Claude / Gemini">
                 <span>✨</span>
-                <span>Для другой нейросети</span>
+                <span class="btn-text-full">Для нейросетей</span>
+                <span class="btn-text-short">Экспорт</span>
               </button>
-              <button class="btn-secondary" id="btnDownloadMd" title="Скачать как Markdown файл">
+              <button class="btn-secondary btn-desktop-only" id="btnDownloadMd" title="Скачать как Markdown файл">
                 <span>📄</span>
-                <span>Скачать .md</span>
+                <span>.md</span>
               </button>
-              <button class="btn-secondary" id="btnPrintChat" title="Распечатать или сохранить в PDF">
+              <button class="btn-secondary btn-desktop-only" id="btnPrintChat" title="Распечатать или сохранить в PDF">
                 <span>🖨️</span>
                 <span>PDF</span>
               </button>
@@ -156,9 +178,15 @@
       <!-- 2. Dashboard View -->
       <div id="dashboardView" style="display: none; height: 100%; overflow-y: auto;">
         <div class="dashboard-container">
-          <div>
-            <h2 style="font-size: 24px; font-weight: 800; margin-bottom: 4px;">📊 Аналитика архива DeepSeek</h2>
-            <p style="color: var(--text-muted); font-size: 13.5px;">Сводная статистика использования за 2025–2026 годы</p>
+          <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 8px;">
+            <button class="btn-mobile-back" id="btnMobileBackDash" title="Назад к списку чатов">
+              <span class="back-arrow">‹</span>
+              <span class="back-label">Чаты</span>
+            </button>
+            <div>
+              <h2 style="font-size: 22px; font-weight: 800; margin-bottom: 2px;">📊 Аналитика архива</h2>
+              <p style="color: var(--text-muted); font-size: 13px;">Сводная статистика за 2025–2026 годы</p>
+            </div>
           </div>
 
           <!-- Key Stat Cards -->
@@ -315,6 +343,37 @@
             <span>📋</span> <span>Скопировать в буфер (Cmd+C)</span>
           </button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Change PIN Code -->
+  <div class="modal-overlay" id="changePinModal">
+    <div class="modal-card" style="max-width: 440px;">
+      <div class="modal-header">
+        <div class="modal-title">
+          <h2><span>🔑</span> Смена PIN-кода</h2>
+          <p>Установите новый код для защиты переписок</p>
+        </div>
+        <button class="btn-icon" id="closePinModal">✕</button>
+      </div>
+      <div class="modal-body" style="gap: 16px;">
+        <form id="changePinForm" onsubmit="return false;" style="display: flex; flex-direction: column; gap: 14px;">
+          <div>
+            <label style="display: block; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px;">Текущий PIN-код</label>
+            <input type="password" id="currentPinInput" class="form-input" placeholder="По умолчанию: 7777" inputmode="numeric" pattern="[0-9]*" maxlength="16" style="width: 100%; padding: 12px 14px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-size: 16px; outline: none;">
+          </div>
+          <div>
+            <label style="display: block; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px;">Новый PIN-код</label>
+            <input type="password" id="newPinInput" class="form-input" placeholder="Придумайте новый PIN (от 4 цифр)" inputmode="numeric" pattern="[0-9]*" maxlength="16" style="width: 100%; padding: 12px 14px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-size: 16px; outline: none;">
+          </div>
+          <div>
+            <label style="display: block; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px;">Повторите новый PIN-код</label>
+            <input type="password" id="confirmPinInput" class="form-input" placeholder="Повторите новый PIN" inputmode="numeric" pattern="[0-9]*" maxlength="16" style="width: 100%; padding: 12px 14px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-size: 16px; outline: none;">
+          </div>
+          <div id="changePinError" class="auth-error" style="display: none; color: var(--accent-red); font-size: 13px; font-weight: 600; text-align: center;"></div>
+          <button type="submit" id="btnSaveNewPin" class="btn-auth-submit" style="margin-top: 6px; padding: 12px; width: 100%;">Сохранить новый PIN</button>
+        </form>
       </div>
     </div>
   </div>
