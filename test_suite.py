@@ -199,6 +199,23 @@ def test_icons():
     assert mf.get("background_color") == "#000000", "manifest.json background_color is not #000000"
     assert mf.get("theme_color") == "#000000", "manifest.json theme_color is not #000000"
 
+@test("Light & Dark Theme System Integrity")
+def test_theme_system():
+    with open("index.html", "r", encoding="utf-8") as f:
+        html = f.read()
+    assert 'data-theme="light"' in html, "index.html does not initialize with data-theme='light'"
+    assert 'highlightThemeStyle' in html, "Missing #highlightThemeStyle link in index.html"
+
+    with open("viewer.css", "r", encoding="utf-8") as f:
+        css = f.read()
+    assert '[data-theme="light"]' in css, "Missing [data-theme='light'] block in viewer.css"
+    assert '[data-theme="dark"]' in css, "Missing [data-theme='dark'] block in viewer.css"
+
+    with open("viewer.js", "r", encoding="utf-8") as f:
+        js = f.read()
+    assert 'highlight-light.min.css' in js, "viewer.js does not reference highlight-light.min.css"
+    assert 'highlight-dark.min.css' in js, "viewer.js does not reference highlight-dark.min.css"
+
 def main():
     print("=" * 60)
     print("Running DeepSeek Archive iOS 27 System Test Suite")
@@ -209,6 +226,7 @@ def main():
     test_js()
     test_data()
     test_icons()
+    test_theme_system()
     test_http_delivery()
 
     print("=" * 60)

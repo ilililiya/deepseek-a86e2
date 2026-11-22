@@ -8,7 +8,8 @@
   let currentSearch = '';
   let searchScope = 'title'; // 'title', 'messages', 'all'
   let currentView = 'chats'; // 'chats' or 'dashboard'
-  let currentTheme = localStorage.getItem('theme') || 'dark';
+  // Light theme as primary modern iOS default, with persistence
+  let currentTheme = localStorage.getItem('theme_preset_v2') ? (localStorage.getItem('theme') || 'light') : 'light';
 
   // In-Chat Search state
   let inChatMatches = [];
@@ -73,14 +74,23 @@
     return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   }
 
-  // Theme Handling
+  // Theme Handling (Dynamic Light & Dark Modes)
   function setTheme(theme) {
     currentTheme = theme;
     body.setAttribute('data-theme', theme);
     localStorage.setItem('theme', theme);
-    const themeIcon = themeToggle.querySelector('.theme-icon');
+    localStorage.setItem('theme_preset_v2', 'true');
+    const themeIcon = themeToggle ? themeToggle.querySelector('.theme-icon') : null;
     if (themeIcon) {
       themeIcon.textContent = theme === 'dark' ? '☀️' : '🌙';
+    }
+    const hlStyle = document.getElementById('highlightThemeStyle');
+    if (hlStyle) {
+      hlStyle.setAttribute('href', theme === 'dark' ? 'assets/vendor/highlight-dark.min.css' : 'assets/vendor/highlight-light.min.css');
+    }
+    const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+    if (metaThemeColor) {
+      metaThemeColor.setAttribute('content', theme === 'dark' ? '#000000' : '#f2f2f7');
     }
   }
 
