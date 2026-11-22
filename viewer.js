@@ -1029,6 +1029,35 @@
         }
       }
     });
+
+    // Telegram-Style Floating Scroll-to-Bottom Button
+    const btnScrollBottom = document.getElementById('btnScrollBottom');
+    const chatStreamEl = document.getElementById('chatStream');
+
+    if (chatStreamEl && btnScrollBottom) {
+      chatStreamEl.addEventListener('scroll', () => {
+        const scrollBottom = chatStreamEl.scrollHeight - chatStreamEl.scrollTop - chatStreamEl.clientHeight;
+        if (scrollBottom > 240) {
+          btnScrollBottom.classList.add('visible');
+        } else {
+          btnScrollBottom.classList.remove('visible');
+        }
+      }, { passive: true });
+
+      btnScrollBottom.addEventListener('click', () => {
+        if (typeof renderMoreActiveChatMessages === 'function' && currentChat && currentChat.messages) {
+          renderMoreActiveChatMessages(currentChat.messages.length);
+        }
+        const currentScrollBottom = chatStreamEl.scrollHeight - chatStreamEl.scrollTop - chatStreamEl.clientHeight;
+        if (currentScrollBottom > 3500) {
+          chatStreamEl.scrollTop = chatStreamEl.scrollHeight - 1200;
+        }
+        requestAnimationFrame(() => {
+          chatStreamEl.scrollTo({ top: chatStreamEl.scrollHeight, behavior: 'smooth' });
+        });
+        btnScrollBottom.classList.remove('visible');
+      });
+    }
   }
 
   function switchView(view) {
@@ -1289,6 +1318,11 @@
     const titleEl = document.getElementById('chatTitle');
     const metaEl = document.getElementById('chatMeta');
     const streamEl = document.getElementById('chatStream');
+    const btnScrollBottom = document.getElementById('btnScrollBottom');
+
+    if (btnScrollBottom) {
+      btnScrollBottom.classList.remove('visible');
+    }
 
     if (activeChatObserver) {
       activeChatObserver.disconnect();
@@ -1601,14 +1635,24 @@
 
       // Syntax highlight & Add Copy buttons to code blocks
       textContainer.querySelectorAll('pre code').forEach((block) => {
-        // Prevent regex backtracking crashes on massive code dumps (>35KB)
-        if (window.hljs && block.textContent.length < 35000) {
+        const fullCode = block.textContent || '';
+        let isTruncated = false;
+
+        // Prevent regex backtracking crashes and WebKit memory limits on massive code dumps (>35KB)
+        if (window.hljs && fullCode.length < 35000) {
           try {
             hljs.highlightElement(block);
           } catch (e) {
             console.warn('hljs error:', e);
           }
         }
+
+        // For massive code dumps (>45KB), truncate displayed DOM text to protect iOS WebKit from crashing
+        if (fullCode.length > 45000) {
+          isTruncated = true;
+          block.textContent = fullCode.slice(0, 35000) + `\n\n/* ... [Показаны первые 35 КБ кода из ${Math.round(fullCode.length / 1024)} КБ. Нажмите «Развернуть» или «Скопировать» для получения полного кода] ... */`;
+        }
+
         const pre = block.parentElement;
         const wrapper = document.createElement('div');
         wrapper.className = 'code-block-wrapper';
@@ -1620,12 +1664,25 @@
         header.className = 'code-block-header';
         header.innerHTML = `
           <span>${lang}</span>
-          <button class="btn-copy-code"><span>📋</span> <span>Скопировать</span></button>
+          <div style="display: flex; gap: 8px; align-items: center;">
+            ${isTruncated ? `<button type="button" class="btn-expand-code" style="background: rgba(88,166,255,0.15); color: var(--accent-color); border: 1px solid rgba(88,166,255,0.3); font-size: 11px; padding: 2px 8px; border-radius: 4px; cursor: pointer;">Развернуть (${Math.round(fullCode.length / 1024)} КБ)</button>` : ''}
+            <button type="button" class="btn-copy-code"><span>📋</span> <span>Скопировать</span></button>
+          </div>
         `;
+
+        if (isTruncated) {
+          const expandBtn = header.querySelector('.btn-expand-code');
+          if (expandBtn) {
+            expandBtn.addEventListener('click', () => {
+              block.textContent = fullCode;
+              expandBtn.remove();
+            });
+          }
+        }
 
         const copyBtn = header.querySelector('.btn-copy-code');
         copyBtn.addEventListener('click', () => {
-          navigator.clipboard.writeText(block.innerText).then(() => {
+          navigator.clipboard.writeText(fullCode).then(() => {
             copyBtn.innerHTML = '<span>✅</span> <span>Скопировано!</span>';
             setTimeout(() => {
               copyBtn.innerHTML = '<span>📋</span> <span>Скопировать</span>';
