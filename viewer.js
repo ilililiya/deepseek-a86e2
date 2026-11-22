@@ -1663,9 +1663,12 @@
         const header = document.createElement('div');
         header.className = 'code-block-header';
         header.innerHTML = `
-          <span>${lang}</span>
+          <div class="code-header-left">
+            <span class="code-mac-dots"><span class="mac-dot red"></span><span class="mac-dot yellow"></span><span class="mac-dot green"></span></span>
+            <span class="code-lang-tag">${lang}</span>
+          </div>
           <div style="display: flex; gap: 8px; align-items: center;">
-            ${isTruncated ? `<button type="button" class="btn-expand-code" style="background: rgba(88,166,255,0.15); color: var(--accent-color); border: 1px solid rgba(88,166,255,0.3); font-size: 11px; padding: 2px 8px; border-radius: 4px; cursor: pointer;">Развернуть (${Math.round(fullCode.length / 1024)} КБ)</button>` : ''}
+            ${isTruncated ? `<button type="button" class="btn-expand-code">Развернуть (${Math.round(fullCode.length / 1024)} КБ)</button>` : ''}
             <button type="button" class="btn-copy-code"><span>📋</span> <span>Скопировать</span></button>
           </div>
         `;
