@@ -33,7 +33,7 @@
       <p>Введите PIN-код для доступа к архиву переписок</p>
       <form id="authForm" onsubmit="return false;">
         <div class="pin-input-wrapper">
-          <input type="password" id="pinInput" class="pin-input" placeholder="••••" maxlength="16" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" autofocus>
+          <input type="password" id="pinInput" class="pin-input" placeholder="Введите PIN-код" maxlength="12" inputmode="numeric" pattern="[0-9]*" autocomplete="current-password" autofocus>
         </div>
         <div id="authError" class="auth-error" style="display: none;">Неверный PIN-код</div>
         <button type="submit" id="btnAuthSubmit" class="btn-auth-submit">Войти в архив</button>
@@ -357,7 +357,7 @@
       <div class="modal-header">
         <div class="modal-title">
           <h2><span>🔑</span> Смена PIN-кода</h2>
-          <p>Установите новый код для защиты переписок</p>
+          <p>Установите надежный цифровой PIN (например, 6 цифр как на iPhone)</p>
         </div>
         <button class="btn-icon" id="closePinModal">✕</button>
       </div>
@@ -365,15 +365,15 @@
         <form id="changePinForm" onsubmit="return false;" style="display: flex; flex-direction: column; gap: 14px;">
           <div>
             <label style="display: block; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px;">Текущий PIN-код</label>
-            <input type="password" id="currentPinInput" class="form-input" placeholder="Введите текущий PIN" inputmode="numeric" pattern="[0-9]*" maxlength="16" style="width: 100%; padding: 12px 14px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-size: 16px; outline: none;">
+            <input type="password" id="currentPinInput" class="form-input" placeholder="Введите текущий PIN" inputmode="numeric" pattern="[0-9]*" maxlength="12" style="width: 100%; padding: 12px 14px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-size: 16px; outline: none;">
           </div>
           <div>
-            <label style="display: block; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px;">Новый PIN-код</label>
-            <input type="password" id="newPinInput" class="form-input" placeholder="Придумайте новый PIN (от 4 цифр)" inputmode="numeric" pattern="[0-9]*" maxlength="16" style="width: 100%; padding: 12px 14px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-size: 16px; outline: none;">
+            <label style="display: block; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px;">Новый PIN-код (рекомендуется 6 цифр)</label>
+            <input type="password" id="newPinInput" class="form-input" placeholder="Новый PIN (4-8 цифр, напр. 6 цифр)" inputmode="numeric" pattern="[0-9]*" maxlength="12" style="width: 100%; padding: 12px 14px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-size: 16px; outline: none;">
           </div>
           <div>
             <label style="display: block; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px;">Повторите новый PIN-код</label>
-            <input type="password" id="confirmPinInput" class="form-input" placeholder="Повторите новый PIN" inputmode="numeric" pattern="[0-9]*" maxlength="16" style="width: 100%; padding: 12px 14px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-size: 16px; outline: none;">
+            <input type="password" id="confirmPinInput" class="form-input" placeholder="Повторите новый PIN" inputmode="numeric" pattern="[0-9]*" maxlength="12" style="width: 100%; padding: 12px 14px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-size: 16px; outline: none;">
           </div>
           <div id="changePinError" class="auth-error" style="display: none; color: var(--accent-red); font-size: 13px; font-weight: 600; text-align: center;"></div>
           <button type="submit" id="btnSaveNewPin" class="btn-auth-submit" style="margin-top: 6px; padding: 12px; width: 100%;">Сохранить новый PIN</button>
@@ -388,22 +388,21 @@
       <div class="modal-header">
         <div class="modal-title">
           <h2><span>📱</span> Доступ с iPhone / iPad / других устройств</h2>
-          <p>Как открыть этот архив с телефона или планшета</p>
+          <p>Архив опубликован в интернете и доступен с любого устройства</p>
         </div>
         <button class="btn-icon" id="closePhoneModal">✕</button>
       </div>
       <div class="modal-body" style="gap: 16px;">
         <div style="background: var(--bg-tertiary); padding: 16px; border-radius: 10px; border: 1px solid var(--border-color); font-size: 13.5px; line-height: 1.6;">
-          <p style="margin-bottom: 10px;"><b>Шаг 1:</b> Убедитесь, что ваш iPhone и Mac подключены к <b>одному Wi-Fi роутеру</b>.</p>
-          <p style="margin-bottom: 10px;"><b>Шаг 2:</b> Откройте браузер Safari на iPhone и введите адрес:</p>
-          <div style="display: flex; align-items: center; gap: 8px; margin: 12px 0;">
-            <input type="text" id="phoneUrlInput" readonly style="flex: 1; padding: 10px 14px; background: var(--code-bg); border: 1px solid var(--accent-color); border-radius: 8px; color: var(--accent-color); font-family: var(--font-mono); font-weight: 700; font-size: 14px; outline: none;">
+          <p style="margin-bottom: 8px;"><b>Прямая ссылка для входа с любого устройства:</b></p>
+          <div style="display: flex; align-items: center; gap: 8px; margin: 10px 0;">
+            <input type="text" id="phoneUrlInput" readonly value="https://ilililiya.github.io/deepseek/" style="flex: 1; padding: 10px 14px; background: var(--code-bg); border: 1px solid var(--accent-color); border-radius: 8px; color: var(--accent-color); font-family: var(--font-mono); font-weight: 700; font-size: 14px; outline: none;">
             <button class="btn-secondary" id="btnCopyPhoneUrl" style="white-space: nowrap;">📋 Скопировать</button>
           </div>
-          <p style="color: var(--text-muted); font-size: 12px;">Либо точный адрес, который напечатан в окне терминала Mac при запуске сервера.</p>
+          <p style="color: var(--text-muted); font-size: 12px;">Работает через быстрый глобальный CDN без VPN и без ограничений.</p>
         </div>
         <div style="font-size: 13px; color: var(--text-secondary); line-height: 1.5;">
-          💡 <b>Совет:</b> В Safari на iPhone нажмите кнопку <b>«Поделиться» → «На экран Домой»</b>. Архив станет запускаться как отдельное красивое приложение на телефоне!
+          💡 <b>Как установить как приложение:</b> В Safari на iPhone нажмите кнопку <b>«Поделиться» ➔ «На экран Домой»</b>. Архив добавится с официальной иконкой и будет открываться на весь экран без лишних рамок браузера!
         </div>
       </div>
       <div class="modal-footer" style="justify-content: flex-end;">

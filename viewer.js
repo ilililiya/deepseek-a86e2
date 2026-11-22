@@ -92,7 +92,7 @@
     });
   }
 
-  // Auth Elements
+  // Auth Elements & Cryptographic Helpers
   const authScreen = document.getElementById('authScreen');
   const pinInput = document.getElementById('pinInput');
   const authForm = document.getElementById('authForm');
@@ -100,6 +100,95 @@
   const btnLockApp = document.getElementById('btnLockApp');
 
   const appContainer = document.getElementById('appContainer') || document.querySelector('.app-container');
+
+  // Salted SHA-256 Hashing for PIN (never store plaintext PIN)
+  const PIN_SALT = 'deepseek_vault_secure_salt_2026_';
+  async function computePinHash(pin) {
+    if (window.crypto && window.crypto.subtle) {
+      try {
+        const encoder = new TextEncoder();
+        const data = encoder.encode(PIN_SALT + pin);
+        const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+        const hashArray = Array.from(new Uint8Array(hashBuffer));
+        return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+      } catch (e) {
+        console.warn('crypto.subtle error:', e);
+      }
+    }
+    let hash = 0;
+    for (let i = 0; i < pin.length; i++) {
+      hash = ((hash << 5) - hash) + pin.charCodeAt(i);
+      hash |= 0;
+    }
+    return 'fallback_' + hash;
+  }
+
+  async function verifyPin(entered) {
+    const savedHash = localStorage.getItem('deepseek_pin_hash');
+    if (savedHash) {
+      const enteredHash = await computePinHash(entered);
+      return enteredHash === savedHash;
+    }
+    // Legacy plaintext check (default 7777 or previously saved)
+    const legacy = localStorage.getItem('deepseek_pin') || '7777';
+    if (entered === legacy) {
+      // Migrate immediately to salted SHA-256 hash!
+      const newHash = await computePinHash(entered);
+      localStorage.setItem('deepseek_pin_hash', newHash);
+      localStorage.removeItem('deepseek_pin');
+      return true;
+    }
+    return false;
+  }
+
+  // Persistent Lockout in localStorage (survives tab closing & reload)
+  const LOCKOUT_KEY = 'deepseek_lockout_until';
+  const ATTEMPTS_KEY = 'deepseek_failed_attempts';
+
+  function getRemainingLockoutSeconds() {
+    const lockoutUntil = parseInt(localStorage.getItem(LOCKOUT_KEY) || '0', 10);
+    const now = Date.now();
+    if (now < lockoutUntil) {
+      return Math.ceil((lockoutUntil - now) / 1000);
+    }
+    return 0;
+  }
+
+  function registerFailedAttempt() {
+    let attempts = parseInt(localStorage.getItem(ATTEMPTS_KEY) || '0', 10) + 1;
+    localStorage.setItem(ATTEMPTS_KEY, attempts);
+
+    if (attempts >= 10) {
+      localStorage.setItem(LOCKOUT_KEY, Date.now() + 15 * 60 * 1000); // 15 mins
+      return { locked: true, seconds: 15 * 60, attempts };
+    } else if (attempts >= 8) {
+      localStorage.setItem(LOCKOUT_KEY, Date.now() + 5 * 60 * 1000); // 5 mins
+      return { locked: true, seconds: 5 * 60, attempts };
+    } else if (attempts >= 5) {
+      localStorage.setItem(LOCKOUT_KEY, Date.now() + 60 * 1000); // 60 secs
+      return { locked: true, seconds: 60, attempts };
+    }
+    return { locked: false, remainingAttempts: 5 - attempts, attempts };
+  }
+
+  function clearFailedAttempts() {
+    localStorage.removeItem(LOCKOUT_KEY);
+    localStorage.removeItem(ATTEMPTS_KEY);
+  }
+
+  function lockApp(reason = '') {
+    sessionStorage.removeItem('deepseek_auth');
+    if (authScreen) authScreen.style.display = 'flex';
+    if (appContainer) appContainer.style.display = 'none';
+    if (pinInput) {
+      pinInput.value = '';
+      setTimeout(() => pinInput.focus(), 150);
+    }
+    if (reason && authError) {
+      authError.textContent = reason;
+      authError.style.display = 'block';
+    }
+  }
 
   // Load Initial Data
   async function init() {
@@ -125,46 +214,44 @@
   function setupAuth() {
     if (!authForm || !pinInput) return;
 
-    authForm.addEventListener('submit', (e) => {
+    authForm.addEventListener('submit', async (e) => {
       e.preventDefault();
 
-      // Brute-force protection: check lockout timer
-      const lockoutUntil = parseInt(sessionStorage.getItem('deepseek_lockout') || '0', 10);
-      if (Date.now() < lockoutUntil) {
-        const remaining = Math.ceil((lockoutUntil - Date.now()) / 1000);
+      // Brute-force protection: check persistent lockout timer
+      const remainingLockout = getRemainingLockoutSeconds();
+      if (remainingLockout > 0) {
         if (authError) {
-          authError.textContent = `Слишком много попыток. Подождите ${remaining} сек.`;
+          authError.textContent = `Слишком много неверных попыток. Подождите ${remainingLockout} сек.`;
           authError.style.display = 'block';
         }
         return;
       }
 
       const entered = pinInput.value.trim();
-      const currentPin = localStorage.getItem('deepseek_pin') || '7777';
+      if (!entered) return;
 
-      if (entered === currentPin) {
+      const isValid = await verifyPin(entered);
+
+      if (isValid) {
         sessionStorage.setItem('deepseek_auth', 'true');
-        sessionStorage.removeItem('deepseek_failed_attempts');
-        sessionStorage.removeItem('deepseek_lockout');
+        clearFailedAttempts();
         if (authScreen) authScreen.style.display = 'none';
         if (appContainer) appContainer.style.display = 'flex';
         if (authError) authError.style.display = 'none';
         showToast('🔓 Доступ открыт');
         loadAppData();
       } else {
-        let attempts = parseInt(sessionStorage.getItem('deepseek_failed_attempts') || '0', 10) + 1;
-        sessionStorage.setItem('deepseek_failed_attempts', attempts);
+        const res = registerFailedAttempt();
 
-        if (attempts >= 5) {
-          sessionStorage.setItem('deepseek_lockout', Date.now() + 30000);
-          sessionStorage.setItem('deepseek_failed_attempts', '0');
+        if (res.locked) {
           if (authError) {
-            authError.textContent = 'Превышен лимит попыток. Вход заблокирован на 30 секунд.';
+            const mins = Math.ceil(res.seconds / 60);
+            authError.textContent = `Превышен лимит попыток. Вход заблокирован на ${res.seconds < 60 ? res.seconds + ' сек.' : mins + ' мин.'}`;
             authError.style.display = 'block';
           }
         } else {
           if (authError) {
-            authError.textContent = `Неверный PIN-код (осталось попыток: ${5 - attempts})`;
+            authError.textContent = `Неверный PIN-код (осталось попыток: ${res.remainingAttempts})`;
             authError.style.display = 'block';
           }
         }
@@ -178,16 +265,41 @@
 
     if (btnLockApp) {
       btnLockApp.addEventListener('click', () => {
-        sessionStorage.removeItem('deepseek_auth');
-        if (authScreen) authScreen.style.display = 'flex';
-        if (appContainer) appContainer.style.display = 'none';
-        if (pinInput) {
-          pinInput.value = '';
-          pinInput.focus();
-        }
+        lockApp();
         showToast('🔒 Архив заблокирован');
       });
     }
+
+    // Auto-lock on inactivity (10 minutes)
+    let lastUserActivity = Date.now();
+    ['mousedown', 'touchstart', 'keydown', 'scroll'].forEach(evt => {
+      window.addEventListener(evt, () => {
+        lastUserActivity = Date.now();
+      }, { passive: true });
+    });
+
+    setInterval(() => {
+      if (sessionStorage.getItem('deepseek_auth') === 'true') {
+        if (Date.now() - lastUserActivity > 10 * 60 * 1000) {
+          lockApp('Сессия заблокирована из-за неактивности (10 мин)');
+        }
+      }
+    }, 30000);
+
+    // Auto-lock when leaving Safari for > 3 minutes
+    let backgroundedAt = null;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        backgroundedAt = Date.now();
+      } else if (document.visibilityState === 'visible') {
+        if (backgroundedAt && Date.now() - backgroundedAt > 3 * 60 * 1000) {
+          if (sessionStorage.getItem('deepseek_auth') === 'true') {
+            lockApp('Сессия заблокирована для защиты данных');
+          }
+        }
+        backgroundedAt = null;
+      }
+    });
   }
 
   // Pinned Chats Helper Functions
@@ -635,14 +747,14 @@
     }
 
     if (changePinForm) {
-      changePinForm.addEventListener('submit', (e) => {
+      changePinForm.addEventListener('submit', async (e) => {
         e.preventDefault();
-        const activePin = localStorage.getItem('deepseek_pin') || '7777';
         const enteredCur = currentPinInput ? currentPinInput.value.trim() : '';
         const enteredNew = newPinInput ? newPinInput.value.trim() : '';
         const enteredConf = confirmPinInput ? confirmPinInput.value.trim() : '';
 
-        if (enteredCur !== activePin) {
+        const isCurValid = await verifyPin(enteredCur);
+        if (!isCurValid) {
           if (changePinError) {
             changePinError.textContent = 'Неверный текущий PIN-код';
             changePinError.style.display = 'block';
@@ -650,14 +762,16 @@
           currentPinInput?.focus();
           return;
         }
-        if (enteredNew.length < 4) {
+
+        if (enteredNew.length < 4 || enteredNew.length > 12 || !/^\d+$/.test(enteredNew)) {
           if (changePinError) {
-            changePinError.textContent = 'Новый PIN должен быть не менее 4 цифр';
+            changePinError.textContent = 'Новый PIN должен состоять только из цифр (от 4 до 8 цифр, рекомендуется 6)';
             changePinError.style.display = 'block';
           }
           newPinInput?.focus();
           return;
         }
+
         if (enteredNew !== enteredConf) {
           if (changePinError) {
             changePinError.textContent = 'Введенные новые PIN-коды не совпадают';
@@ -667,9 +781,11 @@
           return;
         }
 
-        localStorage.setItem('deepseek_pin', enteredNew);
+        const newHash = await computePinHash(enteredNew);
+        localStorage.setItem('deepseek_pin_hash', newHash);
+        localStorage.removeItem('deepseek_pin'); // clean up plaintext
         closePin();
-        showToast(`✅ PIN-код успешно изменен на: ${enteredNew}`);
+        showToast(`✅ Новый PIN-код (${enteredNew.length} цифр) надежно сохранен!`);
       });
     }
 
@@ -931,8 +1047,6 @@
     window.location.hash = `#chat=${id}`;
     switchView('chats');
     updateActiveChatPinButton(id);
-    window.location.hash = `#chat=${id}`;
-    switchView('chats');
 
     // On mobile screens, hide sidebar to show the chat
     if (window.innerWidth <= 768) {
@@ -964,10 +1078,20 @@
     }
   }
 
+  // Progressive Message Rendering (Prevents iOS WebKit memory & crash issues on large chats)
+  const CHAT_PAGE_SIZE = 25;
+  let activeChatObserver = null;
+  let renderMoreActiveChatMessages = null;
+
   function renderActiveChat(chat, highlightTerm = null) {
     const titleEl = document.getElementById('chatTitle');
     const metaEl = document.getElementById('chatMeta');
     const streamEl = document.getElementById('chatStream');
+
+    if (activeChatObserver) {
+      activeChatObserver.disconnect();
+      activeChatObserver = null;
+    }
 
     const chatIndexItem = searchIndex.find(c => c.id === chat.id) || {};
     const isPinned = chat.pinned || chatIndexItem.pinned;
@@ -994,30 +1118,103 @@
       return;
     }
 
-    chat.messages.forEach(msg => {
-      const msgRow = createMessageRowEl(msg);
-      streamEl.appendChild(msgRow);
-    });
+    const allMessages = chat.messages;
+    let nextMsgIndex = 0;
 
-    // Auto-render KaTeX math in the chat stream
-    if (window.renderMathInElement) {
-      renderMathInElement(streamEl, {
-        delimiters: [
-          { left: '$$', right: '$$', display: true },
-          { left: '$', right: '$', display: false },
-          { left: '\\(', right: '\\)', display: false },
-          { left: '\\[', right: '\\]', display: true }
-        ],
-        throwOnError: false
+    // If highlightTerm is provided, locate message index to ensure it is in the initial render batch
+    let targetIndex = -1;
+    if (highlightTerm) {
+      const q = highlightTerm.toLowerCase();
+      targetIndex = allMessages.findIndex(m => {
+        const text = (m.fragments || []).filter(f => f.type === 'REQUEST' || f.type === 'RESPONSE' || f.type === 'TEMPLATE_RESPONSE')
+          .map(f => f.content || '').join(' ').toLowerCase();
+        return text.includes(q);
       });
     }
 
-    // If a search term was provided (e.g. from searching in messages),
-    // highlight words (EXCLUDING thinking!) and auto-scroll to the matching message!
+    const initialBatchCount = targetIndex !== -1 ? Math.min(allMessages.length, targetIndex + 10) : Math.min(allMessages.length, CHAT_PAGE_SIZE);
+
+    const sentinel = document.createElement('div');
+    sentinel.className = 'chat-load-more-sentinel';
+
+    function renderMoreMessages(count = CHAT_PAGE_SIZE) {
+      if (nextMsgIndex >= allMessages.length) {
+        if (sentinel.parentElement) sentinel.remove();
+        return;
+      }
+
+      const fragment = document.createDocumentFragment();
+      const end = Math.min(allMessages.length, nextMsgIndex + count);
+
+      for (let i = nextMsgIndex; i < end; i++) {
+        const msgRow = createMessageRowEl(allMessages[i]);
+        fragment.appendChild(msgRow);
+      }
+      nextMsgIndex = end;
+
+      if (sentinel.parentElement) {
+        streamEl.insertBefore(fragment, sentinel);
+      } else {
+        streamEl.appendChild(fragment);
+      }
+
+      updateSentinelUI();
+    }
+    renderMoreActiveChatMessages = renderMoreMessages;
+
+    function updateSentinelUI() {
+      if (nextMsgIndex < allMessages.length) {
+        const remaining = allMessages.length - nextMsgIndex;
+        sentinel.innerHTML = `
+          <div class="sentinel-loader">
+            <span class="sentinel-text">Показано ${nextMsgIndex} из ${allMessages.length} сообщений</span>
+            <button type="button" class="btn-load-more-chats">Загрузить ещё (+${Math.min(remaining, CHAT_PAGE_SIZE)})</button>
+            <button type="button" class="btn-load-all-chats">Показать все (${remaining})</button>
+          </div>
+        `;
+
+        const btnMore = sentinel.querySelector('.btn-load-more-chats');
+        if (btnMore) {
+          btnMore.addEventListener('click', (e) => {
+            e.stopPropagation();
+            renderMoreMessages(CHAT_PAGE_SIZE);
+          });
+        }
+        const btnAll = sentinel.querySelector('.btn-load-all-chats');
+        if (btnAll) {
+          btnAll.addEventListener('click', (e) => {
+            e.stopPropagation();
+            renderMoreMessages(allMessages.length - nextMsgIndex);
+          });
+        }
+
+        if (!sentinel.parentElement) {
+          streamEl.appendChild(sentinel);
+        }
+      } else {
+        if (sentinel.parentElement) sentinel.remove();
+      }
+    }
+
+    // Render initial batch
+    renderMoreMessages(initialBatchCount);
+
+    // Setup IntersectionObserver for auto-loading next batch on scroll
+    if (window.IntersectionObserver && nextMsgIndex < allMessages.length) {
+      activeChatObserver = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting && nextMsgIndex < allMessages.length) {
+            renderMoreMessages(CHAT_PAGE_SIZE);
+          }
+        });
+      }, { root: streamEl, rootMargin: '300px' });
+      activeChatObserver.observe(sentinel);
+    }
+
     if (highlightTerm) {
       setTimeout(() => {
         applySearchHighlightAndScroll(highlightTerm);
-      }, 50);
+      }, 60);
     } else {
       streamEl.scrollTop = 0;
     }
@@ -1202,8 +1399,13 @@
 
       // Syntax highlight & Add Copy buttons to code blocks
       textContainer.querySelectorAll('pre code').forEach((block) => {
-        if (window.hljs) {
-          hljs.highlightElement(block);
+        // Prevent regex backtracking crashes on massive code dumps (>35KB)
+        if (window.hljs && block.textContent.length < 35000) {
+          try {
+            hljs.highlightElement(block);
+          } catch (e) {
+            console.warn('hljs error:', e);
+          }
         }
         const pre = block.parentElement;
         const wrapper = document.createElement('div');
@@ -1235,6 +1437,24 @@
       });
 
       bubble.appendChild(textContainer);
+    }
+
+    // Auto-render KaTeX math ONLY on this bubble, and ONLY if text contains math delimiters!
+    if (window.renderMathInElement && (textContent.includes('$') || textContent.includes('\\(') || textContent.includes('\\['))) {
+      try {
+        renderMathInElement(bubble, {
+          delimiters: [
+            { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false },
+            { left: '\\(', right: '\\)', display: false },
+            { left: '\\[', right: '\\]', display: true }
+          ],
+          throwOnError: false,
+          ignoredTags: ['script', 'noscript', 'style', 'textarea', 'pre', 'code', 'annotation', 'annotation-xml']
+        });
+      } catch (e) {
+        console.warn('KaTeX render error:', e);
+      }
     }
 
     row.appendChild(bubble);
@@ -1366,6 +1586,11 @@
       currentMatchIndex = -1;
       updateMatchCounter(0, 0);
       return;
+    }
+
+    // Ensure all messages are rendered when in-chat search is performed
+    if (renderMoreActiveChatMessages && currentChat && currentChat.messages) {
+      renderMoreActiveChatMessages(currentChat.messages.length);
     }
 
     inChatMatches = highlightInChatDOM(term);
