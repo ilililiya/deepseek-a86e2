@@ -99,19 +99,24 @@
   const authError = document.getElementById('authError');
   const btnLockApp = document.getElementById('btnLockApp');
 
+  const appContainer = document.getElementById('appContainer') || document.querySelector('.app-container');
+
   // Load Initial Data
   async function init() {
     setTheme(currentTheme);
     setupEventListeners();
+    setupSwipeBack();
     setupAuth();
 
     // If locked, wait for unlock
     if (sessionStorage.getItem('deepseek_auth') !== 'true') {
       if (authScreen) authScreen.style.display = 'flex';
-      if (pinInput) setTimeout(() => pinInput.focus(), 100);
+      if (appContainer) appContainer.style.display = 'none';
+      if (pinInput) setTimeout(() => pinInput.focus(), 150);
       return;
     } else {
       if (authScreen) authScreen.style.display = 'none';
+      if (appContainer) appContainer.style.display = 'flex';
     }
 
     await loadAppData();
@@ -122,17 +127,48 @@
 
     authForm.addEventListener('submit', (e) => {
       e.preventDefault();
+
+      // Brute-force protection: check lockout timer
+      const lockoutUntil = parseInt(sessionStorage.getItem('deepseek_lockout') || '0', 10);
+      if (Date.now() < lockoutUntil) {
+        const remaining = Math.ceil((lockoutUntil - Date.now()) / 1000);
+        if (authError) {
+          authError.textContent = `Слишком много попыток. Подождите ${remaining} сек.`;
+          authError.style.display = 'block';
+        }
+        return;
+      }
+
       const entered = pinInput.value.trim();
       const currentPin = localStorage.getItem('deepseek_pin') || '7777';
 
       if (entered === currentPin) {
         sessionStorage.setItem('deepseek_auth', 'true');
+        sessionStorage.removeItem('deepseek_failed_attempts');
+        sessionStorage.removeItem('deepseek_lockout');
         if (authScreen) authScreen.style.display = 'none';
+        if (appContainer) appContainer.style.display = 'flex';
         if (authError) authError.style.display = 'none';
         showToast('🔓 Доступ открыт');
         loadAppData();
       } else {
-        if (authError) authError.style.display = 'block';
+        let attempts = parseInt(sessionStorage.getItem('deepseek_failed_attempts') || '0', 10) + 1;
+        sessionStorage.setItem('deepseek_failed_attempts', attempts);
+
+        if (attempts >= 5) {
+          sessionStorage.setItem('deepseek_lockout', Date.now() + 30000);
+          sessionStorage.setItem('deepseek_failed_attempts', '0');
+          if (authError) {
+            authError.textContent = 'Превышен лимит попыток. Вход заблокирован на 30 секунд.';
+            authError.style.display = 'block';
+          }
+        } else {
+          if (authError) {
+            authError.textContent = `Неверный PIN-код (осталось попыток: ${5 - attempts})`;
+            authError.style.display = 'block';
+          }
+        }
+
         pinInput.classList.add('error');
         setTimeout(() => pinInput.classList.remove('error'), 600);
         pinInput.value = '';
@@ -144,6 +180,7 @@
       btnLockApp.addEventListener('click', () => {
         sessionStorage.removeItem('deepseek_auth');
         if (authScreen) authScreen.style.display = 'flex';
+        if (appContainer) appContainer.style.display = 'none';
         if (pinInput) {
           pinInput.value = '';
           pinInput.focus();
@@ -151,6 +188,135 @@
         showToast('🔒 Архив заблокирован');
       });
     }
+  }
+
+  // Pinned Chats Helper Functions
+  function getPinnedChatIds() {
+    const saved = localStorage.getItem('deepseek_pinned_chats');
+    if (saved !== null) {
+      try {
+        return new Set(JSON.parse(saved));
+      } catch (e) {}
+    }
+    return new Set(searchIndex.filter(c => c.pinned).map(c => c.id));
+  }
+
+  function savePinnedChatIds(set) {
+    localStorage.setItem('deepseek_pinned_chats', JSON.stringify([...set]));
+  }
+
+  function togglePinChat(chatId) {
+    let pinnedIds = getPinnedChatIds();
+    const isCurrentlyPinned = pinnedIds.has(chatId);
+
+    if (isCurrentlyPinned) {
+      pinnedIds.delete(chatId);
+    } else {
+      pinnedIds.add(chatId);
+    }
+
+    savePinnedChatIds(pinnedIds);
+
+    // Update in-memory searchIndex
+    searchIndex.forEach(c => {
+      if (c.id === chatId) {
+        c.pinned = !isCurrentlyPinned;
+      }
+    });
+
+    updateActiveChatPinButton(chatId);
+    renderSidebar();
+
+    showToast(isCurrentlyPinned ? '📍 Чат откреплен' : '📌 Чат закреплен вверху списка');
+  }
+
+  function updateActiveChatPinButton(chatId) {
+    const btnPin = document.getElementById('btnPinActiveChat');
+    if (!btnPin) return;
+    const isPinned = getPinnedChatIds().has(chatId);
+    if (isPinned) {
+      btnPin.classList.add('is-pinned');
+      btnPin.innerHTML = '<span class="pin-icon">📌</span> <span class="btn-text-pin">В закрепе</span>';
+      btnPin.title = 'Открепить этот диалог';
+    } else {
+      btnPin.classList.remove('is-pinned');
+      btnPin.innerHTML = '<span class="pin-icon">📍</span> <span class="btn-text-pin">Закрепить</span>';
+      btnPin.title = 'Закрепить этот диалог вверху';
+    }
+  }
+
+  // iOS Native Swipe-to-Back Gesture
+  function setupSwipeBack() {
+    let touchStartX = 0;
+    let touchStartY = 0;
+    let touchStartTime = 0;
+    let isSwiping = false;
+
+    const mainView = document.querySelector('.main-view');
+    const sidebar = document.querySelector('.sidebar');
+    if (!mainView || !sidebar) return;
+
+    window.addEventListener('touchstart', (e) => {
+      if (window.innerWidth > 768) return;
+      if (!sidebar.classList.contains('mobile-hidden')) return;
+
+      const touch = e.touches[0];
+      touchStartX = touch.clientX;
+      touchStartY = touch.clientY;
+      touchStartTime = Date.now();
+      isSwiping = false;
+
+      // Detect edge swipe: started in the left 60px of the screen
+      if (touchStartX <= 65) {
+        isSwiping = true;
+      }
+    }, { passive: true });
+
+    window.addEventListener('touchmove', (e) => {
+      if (!isSwiping) return;
+      const touch = e.touches[0];
+      const deltaX = touch.clientX - touchStartX;
+      const deltaY = Math.abs(touch.clientY - touchStartY);
+
+      if (deltaY > deltaX && deltaX < 30) {
+        isSwiping = false;
+        mainView.style.transform = '';
+        sidebar.style.transform = '';
+        return;
+      }
+
+      if (deltaX > 0) {
+        mainView.style.transition = 'none';
+        mainView.style.transform = `translateX(${deltaX}px)`;
+        sidebar.style.transition = 'none';
+        sidebar.style.transform = `translateX(${-100 + (deltaX / window.innerWidth) * 100}%)`;
+      }
+    }, { passive: true });
+
+    window.addEventListener('touchend', (e) => {
+      if (!isSwiping) return;
+      isSwiping = false;
+      const touch = e.changedTouches[0];
+      const deltaX = touch.clientX - touchStartX;
+      const elapsed = Date.now() - touchStartTime;
+      const velocity = deltaX / Math.max(elapsed, 1);
+
+      mainView.style.transition = 'transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)';
+      sidebar.style.transition = 'transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)';
+
+      if (deltaX > 80 || (deltaX > 35 && velocity > 0.35)) {
+        mainView.style.transform = 'translateX(100%)';
+        sidebar.style.transform = 'translateX(0)';
+        setTimeout(() => {
+          sidebar.classList.remove('mobile-hidden');
+          mainView.style.transform = '';
+          sidebar.style.transform = '';
+        }, 220);
+      } else {
+        mainView.style.transform = '';
+        sidebar.style.transform = '';
+      }
+    }, { passive: true });
   }
 
   let isFullIndexLoading = false;
@@ -189,6 +355,15 @@
       ]);
       searchIndex = catRes;
       statsData = statsRes;
+
+      // Применяем сохраненные закрепленные диалоги
+      const pinnedIds = getPinnedChatIds();
+      if (pinnedIds.size > 0) {
+        searchIndex.forEach(c => {
+          c.pinned = pinnedIds.has(c.id);
+        });
+      }
+
       renderSidebar();
       renderDashboard();
 
@@ -320,8 +495,17 @@
       btnCopyLlmPrompt.addEventListener('click', () => {
         if (!llmPromptPreview) return;
         navigator.clipboard.writeText(llmPromptPreview.value).then(() => {
-          showToast('✅ Скопировано в буфер обмена (Cmd+V)!');
+          showToast('✅ Скопировано в буфер обмена!');
         });
+      });
+    }
+
+    const btnPinActiveChat = document.getElementById('btnPinActiveChat');
+    if (btnPinActiveChat) {
+      btnPinActiveChat.addEventListener('click', () => {
+        if (activeChatId) {
+          togglePinChat(activeChatId);
+        }
       });
     }
 
@@ -460,7 +644,7 @@
 
         if (enteredCur !== activePin) {
           if (changePinError) {
-            changePinError.textContent = 'Неверный текущий PIN-код (по умолчанию: 7777)';
+            changePinError.textContent = 'Неверный текущий PIN-код';
             changePinError.style.display = 'block';
           }
           currentPinInput?.focus();
@@ -611,9 +795,43 @@
       return;
     }
 
-    // Group by Year / Month
+    // 1. Render Pinned Chats at the very top (if any)
+    const pinnedChats = filtered.filter(c => c.pinned);
+    const regularChats = filtered.filter(c => !c.pinned);
+
+    if (pinnedChats.length > 0) {
+      const pinnedGroupEl = document.createElement('div');
+      pinnedGroupEl.className = 'month-group pinned-section';
+
+      const pinnedTitleEl = document.createElement('div');
+      pinnedTitleEl.className = 'pinned-group-header';
+      pinnedTitleEl.innerHTML = `
+        <span>📌 Закрепленные диалоги</span>
+        <span style="font-size: 10px; opacity: 0.85; background: rgba(245, 158, 11, 0.25); color: #f59e0b; padding: 2px 7px; border-radius: 10px; font-weight: 700;">${pinnedChats.length}</span>
+      `;
+
+      const pinnedItemsContainer = document.createElement('div');
+      pinnedItemsContainer.className = 'month-group-items';
+
+      pinnedChats.forEach(chat => {
+        pinnedItemsContainer.appendChild(createChatItemEl(chat, false));
+      });
+
+      pinnedGroupEl.appendChild(pinnedTitleEl);
+      pinnedGroupEl.appendChild(pinnedItemsContainer);
+      chatListContainer.appendChild(pinnedGroupEl);
+    }
+
+    if (pinnedChats.length > 0 && regularChats.length > 0) {
+      const allHeaderEl = document.createElement('div');
+      allHeaderEl.style.cssText = 'padding: 12px 14px 4px 14px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.6px; color: var(--text-muted);';
+      allHeaderEl.textContent = '💬 Все диалоги';
+      chatListContainer.appendChild(allHeaderEl);
+    }
+
+    // 2. Group Regular Chats by Year / Month
     const groups = {};
-    filtered.forEach(chat => {
+    regularChats.forEach(chat => {
       const key = `${chat.year} — ${chat.month_name.replace(/^\d+-/, '')}`;
       if (!groups[key]) groups[key] = [];
       groups[key].push(chat);
@@ -647,7 +865,7 @@
 
   function createChatItemEl(chat, isSearchMode = false) {
     const el = document.createElement('div');
-    el.className = `chat-item ${chat.id === activeChatId ? 'active' : ''}`;
+    el.className = `chat-item ${chat.id === activeChatId ? 'active' : ''} ${chat.pinned ? 'is-pinned' : ''}`;
     el.setAttribute('data-id', chat.id);
 
     const pinBadge = chat.pinned ? '<span class="badge badge-pin">📌 Закреплен</span>' : '';
@@ -675,7 +893,10 @@
     el.innerHTML = `
       <div class="chat-item-header">
         <div class="chat-item-title">${escapeHtml(chat.title)}</div>
-        <div class="chat-item-date">${chat.date.slice(5)}</div>
+        <div style="display: flex; align-items: center; gap: 4px; flex-shrink: 0;">
+          <button type="button" class="chat-item-pin-btn ${chat.pinned ? 'is-pinned' : ''}" data-pin-id="${chat.id}" title="${chat.pinned ? 'Открепить диалог' : 'Закрепить диалог вверху'}">${chat.pinned ? '📌' : '📍'}</button>
+          <div class="chat-item-date">${chat.date.slice(5)}</div>
+        </div>
       </div>
       <div class="chat-item-preview">${escapeHtml(chat.preview)}</div>
       ${matchSnippetHtml}
@@ -688,6 +909,14 @@
       </div>
     `;
 
+    const pinBtn = el.querySelector('.chat-item-pin-btn');
+    if (pinBtn) {
+      pinBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        togglePinChat(chat.id);
+      });
+    }
+
     el.addEventListener('click', () => {
       // Pass the search query to auto-scroll and highlight matching message!
       selectChat(chat.id, currentSearch);
@@ -699,6 +928,9 @@
   // Select and Render a Single Chat
   async function selectChat(id, highlightTerm = null) {
     activeChatId = id;
+    window.location.hash = `#chat=${id}`;
+    switchView('chats');
+    updateActiveChatPinButton(id);
     window.location.hash = `#chat=${id}`;
     switchView('chats');
 

@@ -38,11 +38,10 @@
         <div id="authError" class="auth-error" style="display: none;">Неверный PIN-код</div>
         <button type="submit" id="btnAuthSubmit" class="btn-auth-submit">Войти в архив</button>
       </form>
-      <div class="auth-hint">💡 По умолчанию PIN-код: <b>7777</b> (можно сменить внутри)</div>
     </div>
   </div>
 
-  <div class="app-container">
+  <div class="app-container" id="appContainer" style="display: none;">
     <!-- Sidebar -->
     <aside class="sidebar">
       <div class="sidebar-header">
@@ -83,7 +82,7 @@
       <div class="search-container">
         <div class="search-box">
           <span class="search-icon">🔍</span>
-          <input type="text" id="searchInput" class="search-input" placeholder="Поиск... (Cmd+K)" autocomplete="off">
+          <input type="text" id="searchInput" class="search-input" placeholder="Поиск по архиву..." autocomplete="off">
           <button id="searchClear" class="search-clear">✕</button>
         </div>
         <!-- Scope Switcher -->
@@ -137,8 +136,13 @@
               <div class="chat-header-meta" id="chatMeta"></div>
             </div>
             <div class="chat-header-actions">
+              <!-- Pin Toggle Button -->
+              <button class="btn-secondary" id="btnPinActiveChat" title="Закрепить или открепить диалог вверху">
+                <span class="pin-icon">📌</span>
+                <span class="btn-text-pin">Закрепить</span>
+              </button>
               <!-- In-Chat Search Button -->
-              <button class="btn-secondary" id="btnToggleChatSearch" title="Поиск текста в этом диалоге (Cmd+F)">
+              <button class="btn-secondary" id="btnToggleChatSearch" title="Поиск текста в этом диалоге">
                 <span>🔍</span>
                 <span class="btn-text-search">В чате</span>
               </button>
@@ -333,14 +337,14 @@
 
       <div class="modal-footer">
         <span style="font-size: 12px; color: var(--text-muted);">
-          💡 Нажмите <b>«Скопировать»</b>, откройте новую нейросеть и нажмите <b>Cmd+V</b>
+          💡 Нажмите <b>«Скопировать»</b>, откройте новую нейросеть и вставьте текст
         </span>
         <div class="modal-actions-right">
           <button class="btn-secondary" id="btnDownloadLlmPrompt">
             <span>💾</span> <span>Скачать .txt</span>
           </button>
           <button class="btn-primary-llm" id="btnCopyLlmPrompt">
-            <span>📋</span> <span>Скопировать в буфер (Cmd+C)</span>
+            <span>📋</span> <span>Скопировать диалог</span>
           </button>
         </div>
       </div>
@@ -361,7 +365,7 @@
         <form id="changePinForm" onsubmit="return false;" style="display: flex; flex-direction: column; gap: 14px;">
           <div>
             <label style="display: block; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px;">Текущий PIN-код</label>
-            <input type="password" id="currentPinInput" class="form-input" placeholder="По умолчанию: 7777" inputmode="numeric" pattern="[0-9]*" maxlength="16" style="width: 100%; padding: 12px 14px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-size: 16px; outline: none;">
+            <input type="password" id="currentPinInput" class="form-input" placeholder="Введите текущий PIN" inputmode="numeric" pattern="[0-9]*" maxlength="16" style="width: 100%; padding: 12px 14px; background: var(--bg-tertiary); border: 1px solid var(--border-color); border-radius: 8px; color: var(--text-primary); font-size: 16px; outline: none;">
           </div>
           <div>
             <label style="display: block; font-size: 12.5px; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px;">Новый PIN-код</label>
