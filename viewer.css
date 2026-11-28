@@ -2157,6 +2157,13 @@ mark.search-highlight.active-match {
   transition: all 0.2s var(--ease-spring);
 }
 
+.pin-input::placeholder {
+  font-size: 16px;
+  letter-spacing: normal;
+  font-weight: 400;
+  color: var(--text-muted);
+}
+
 .pin-input:focus {
   border-color: var(--accent-color);
   background: var(--bg-secondary);

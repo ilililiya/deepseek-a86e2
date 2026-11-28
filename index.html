@@ -13,17 +13,59 @@
   <meta name="theme-color" content="#f2f2f7">
   
   <!-- Apple Touch Icons & Favicons (iOS Liquid Glass) -->
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+  <link rel="apple-touch-icon-precomposed" href="apple-touch-icon-precomposed.png">
   <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
-  <link rel="apple-touch-icon-precomposed" href="assets/icons/apple-touch-icon.png">
-  <link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png">
-  <link rel="icon" type="image/png" sizes="64x64" href="assets/icons/favicon.png">
+  <link rel="shortcut icon" href="favicon.ico">
+  <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png">
   <link rel="icon" type="image/png" sizes="512x512" href="assets/icons/icon-512.png">
   <link rel="manifest" href="manifest.json">
 
+  <!-- Critical Inline Styles for Instant iOS 27 Rendering -->
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+      background-color: #f2f2f7;
+      color: #000000;
+      -webkit-font-smoothing: antialiased;
+    }
+    .modal-overlay {
+      display: none !important;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 1000;
+    }
+    .modal-overlay.open {
+      display: flex !important;
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .auth-overlay {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      background-color: #f2f2f7;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 99999;
+    }
+  </style>
+
   <link rel="stylesheet" href="assets/vendor/katex.min.css">
   <link rel="stylesheet" href="assets/vendor/highlight-light.min.css" id="highlightThemeStyle">
-  <link rel="stylesheet" href="viewer.css">
+  <link rel="stylesheet" href="viewer.css?v=20261128">
 </head>
 <body data-theme="light">
 
